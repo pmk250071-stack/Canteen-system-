@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>🍽️ 飯堂六人枱座位管理系統（多組儲存版）</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --success: #16a34a;
+      --warning: #ea580c;
+      --danger: #dc2626;
+      --bg: #f3f4f6;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    h1 {
+      text-align: center;
+      font-size: 1.4rem;
+      margin: 4px 0 14px;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: #e5e7eb;
+      padding: 4px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 10px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      border-radius: 9px;
+      cursor: pointer;
+      color: var(--muted);
+    }
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    }
+    .notice-bar {
+      background: #ffedd5;
+      color: #9a3412;
+      padding: 10px 14px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    }
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin: 0 0 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .picker-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
+    select {
+      width: 100%;
+      padding: 12px 8px;
+      font-size: 1rem;
+      font-weight: 700;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      background: #f9fafb;
+      color: var(--text);
+      text-align: center;
+    }
+    /* 六人餐枱平面圖 */
+    .table-diagram {
+      background: #f8fafc;
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .seat-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .table-surface {
+      margin: 10px 0;
+      padding: 12px;
+      background: #fef3c7;
+      border: 1.5px solid #d97706;
+      border-radius: 10px;
+      text-align: center;
+      font-weight: 700;
+      color: #92400e;
+      font-size: 0.9rem;
+    }
+    .seat-btn {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+      transition: transform 0.08s;
+      min-height: 76px;
+      justify-content: center;
+    }
+    .seat-btn:active:not(:disabled) { transform: scale(0.97); }
+    .seat-btn:disabled { cursor: default; opacity: 0.92; }
+    .seat-num { font-size: 0.85rem; font-weight: 800; }
+    .seat-sub { font-size: 0.72rem; font-weight: 600; text-align: center; line-height: 1.2; }
+
+    .seat-free { background: #e5e7eb; color: #374151; }
+    .seat-picked { background: var(--primary); color: #fff; }
+    .seat-pending { background: #ffedd5; color: #c2410c; border: 1.5px solid #fb923c; }
+    .seat-reserved { background: #dbeafe; color: #1d4ed8; border: 1.5px solid #60a5fa; }
+    .seat-occupied { background: var(--success); color: #fff; }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      flex: 1;
+      text-align: center;
+    }
+    .btn:disabled { background: #9ca3af !important; color: #fff !important; cursor: not-allowed; }
+    .btn-blue { background: #dbeafe; color: var(--primary); }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-warning { background: #ffedd5; color: var(--warning); }
+    .btn-gray { background: #e5e7eb; color: #374151; }
+
+    /* 多組預約卡片 */
+    .booking-item {
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+      background: #fafafa;
+    }
+    .booking-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+    .badge-pending { background: #ffedd5; color: #c2410c; }
+    .badge-approved { background: #dcfce7; color: #15803d; }
+
+    /* 零鍵盤密碼鎖 */
+    .pin-dots {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      margin: 14px 0;
+    }
+    .pin-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #d1d5db;
+    }
+    .pin-dot.filled { background: var(--primary); }
+    .pin-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      max-width: 300px;
+      margin: 0 auto 14px;
+    }
+    .pin-key {
+      height: 52px;
+      border: none;
+      border-radius: 12px;
+      font-size: 1.2rem;
+      font-weight: 700;
+      background: #eff6ff;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .pin-key.action { background: #e5e7eb; font-size: 0.95rem; }
+
+    /* 藍牙狀態列 */
+    .ble-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: #f1f5f9;
+      padding: 12px;
+      border-radius: 12px;
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+    .helper-text {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 6px;
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🍽️ 飯堂六人枱座位管理系統</h1>
+
+    <div class="tabs">
+      <button id="tab-user" class="tab-btn active" onclick="switchRole('user')">👤 用家介面</button>
+      <button id="tab-admin" class="tab-btn" onclick="switchRole('admin')">🛡️ 管理員介面</button>
+    </div>
+
+    <div id="notice-box" class="notice-bar" style="display:none;">
+      <span id="notice-text"></span>
+      <button class="btn-gray" style="border:none;border-radius:6px;padding:4px 10px;font-weight:700;" onclick="clearNotice()">關閉</button>
+    </div>
+
+    <div id="app-content"></div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. 狀態管理與多組 localStorage 持久化儲存
+    // ==========================================
+    const STORAGE_KEY = 'canteen_six_seat_system_v1';
+    const UART_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+
+    let state = {
+      role: 'user',
+      adminPin: '1234',
+      isAdminUnlocked: false,
+      isChangingPin: false,
+      pinBuffer: '',
+      pinError: '',
+      // 用家正在填寫的申請表
+      form: '中二',
+      classLetter: 'B',
+      classNumber: 1,
+      pickedSeats: [],
+      requestedMinutes: 15,
+      // 多組預約紀錄陣列（支援多組同時存在及自動儲存）
+      bookings: []
+    };
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.adminPin) state.adminPin = parsed.adminPin;
+          if (Array.isArray(parsed.bookings)) state.bookings = parsed.bookings;
+        }
+      } catch (e) {
+        console.warn('讀取儲存紀錄失敗', e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          adminPin: state.adminPin,
+          bookings: state.bookings
+        }));
+      } catch (e) {
+        console.warn('儲存紀錄失敗', e);
+      }
+    }
+
+    function showNotice(msg) {
+      const box = document.getElementById('notice-box');
+      document.getElementById('notice-text').textContent = msg;
+      box.style.display = 'flex';
+    }
+
+    function clearNotice() {
+      document.getElementById('notice-box').style.display = 'none';
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function formatSeatNames(seats) {
+      if (!seats || seats.length === 0) return '尚未選擇';
+      return [...seats].sort((a, b) => a - b).map(i => `${i + 1}號位`).join('、');
+    }
+
+    function getShortLabel(b) {
+      return b.applicant.replace(' 班 ', '').replace(' 號', '號');
+    }
+
+    // 查詢某個座位 (0..5) 目前屬於哪一組預約
+    function getSeatBooking(seatIdx) {
+      for (const b of state.bookings) {
+        if (b.seats.includes(seatIdx)) {
+          return b;
+        }
+      }
+      return null;
+    }
+
+    // 計算全枱所有「已批准」組別的總入座人數
+    function getTotalOccupiedCount() {
+      let total = 0;
+      for (const b of state.bookings) {
+        if (b.status === 'approved') {
+          total += b.occupiedSeats.length;
+        }
+      }
+      return Math.min(total, 6);
+    }
+
+    function hasAnyApprovedBooking() {
+      return state.bookings.some(b => b.status === 'approved');
+    }
+
+    // ==========================================
+    // 2. Web Bluetooth 雙向連線 micro:bit
+    // ==========================================
+    let bleDevice = null;
+    let bleRxChar = null;
+    let bleStatusText = '未連接 micro:bit';
+    let bleConnected = false;
+    let writeQueue = Promise.resolve();
+
+    function sendToMicrobit(text) {
+      if (!bleConnected || !bleRxChar) return;
+      const encoder = new TextEncoder();
+      const data = encoder.encode(text + '\r\n');
+      writeQueue = writeQueue.then(async () => {
+        try {
+          if (bleRxChar.properties.writeWithoutResponse) {
+            await bleRxChar.writeValueWithoutResponse(data);
+          } else {
+            await bleRxChar.writeValue(data);
+          }
+        } catch (err) {
+          console.warn('藍牙傳送失敗:', err);
+        }
+      });
+    }
+
+    function syncMicrobitState(fromHardware = false) {
+      if (fromHardware) return;
+      if (hasAnyApprovedBooking()) {
+        sendToMicrobit(String(getTotalOccupiedCount()));
+      } else {
+        sendToMicrobit('X');
+      }
+    }
+
+    async function connectMicrobit() {
+      if (!navigator.bluetooth) {
+        showNotice('⚠️ 此瀏覽器不支援網頁藍牙（請用 Android 或電腦版 Chrome 連接 micro:bit；iPad/iPhone 用戶仍可使用本網頁登記）。');
+        return;
+      }
+      try {
+        bleStatusText = '正在搜尋 micro:bit...';
+        render();
+
+        bleDevice = await navigator.bluetooth.requestDevice({
+          filters: [
+            { namePrefix: 'BBC micro:bit' },
+            { namePrefix: 'micro:bit' }
+          ],
+          optionalServices: [UART_SERVICE_UUID]
+        });
+
+        bleDevice.addEventListener('gattserverdisconnected', () => {
+          bleConnected = false;
+          bleRxChar = null;
+          bleStatusText = '已斷開連線';
+          render();
+        });
+
+        const server = await bleDevice.gatt.connect();
+        const service = await server.getPrimaryService(UART_SERVICE_UUID);
+        const chars = await service.getCharacteristics();
+
+        for (const c of chars) {
+          if (c.properties.notify || c.properties.indicate) {
+            await c.startNotifications();
+            c.addEventListener('characteristicvaluechanged', handleMicrobitInput);
+          }
+          if (c.properties.writeWithoutResponse || c.properties.write) {
+            bleRxChar = c;
+          }
+        }
+
+        bleConnected = true;
+        bleStatusText = `已連接：${bleDevice.name || 'micro:bit'}`;
+        render();
+        setTimeout(() => syncMicrobitState(false), 300);
+      } catch (err) {
+        bleConnected = false;
+        bleStatusText = '未連接 micro:bit';
+        render();
+      }
+    }
+
+    function disconnectMicrobit() {
+      if (bleDevice && bleDevice.gatt.connected) {
+        bleDevice.gatt.disconnect();
+      }
+    }
+
+    function handleMicrobitInput(event) {
+      const decoder = new TextDecoder();
+      const text = decoder.decode(event.target.value).trim();
+      if (!hasAnyApprovedBooking()) return;
+
+      const currentTotal = getTotalOccupiedCount();
+      if (/^[0-6]$/.test(text)) {
+        const target = parseInt(text, 10);
+        if (target > currentTotal) {
+          adjustGlobalOccupied(target - currentTotal, true);
+        } else if (target < currentTotal) {
+          adjustGlobalOccupied(target - currentTotal, true);
+        }
+      } else if (text === 'A') {
+        adjustGlobalOccupied(1, true);
+      } else if (text === 'B') {
+        adjustGlobalOccupied(-1, true);
+      }
+    }
+
+    // 供 micro:bit A/B 掣按順序填滿或減少「已批准組別」的入座狀態
+    function adjustGlobalOccupied(delta, fromHardware = false) {
+      const approvedBookings = state.bookings.filter(b => b.status === 'approved');
+      if (approvedBookings.length === 0) return;
+
+      if (delta > 0) {
+        for (let step = 0; step < delta; step++) {
+          let seated = false;
+          for (const b of approvedBookings) {
+            const emptySeat = b.seats.find(s => !b.occupiedSeats.includes(s));
+            if (emptySeat !== undefined) {
+              b.occupiedSeats.push(emptySeat);
+              b.emptySecRemaining = 300;
+              seated = true;
+              break;
+            }
+          }
+          if (!seated) break;
+        }
+      } else if (delta < 0) {
+        for (let step = 0; step < Math.abs(delta); step++) {
+          for (let i = approvedBookings.length - 1; i >= 0; i--) {
+            const b = approvedBookings[i];
+            if (b.occupiedSeats.length > 0) {
+              b.occupiedSeats.pop();
+              break;
+            }
+          }
+        }
+      }
+      saveState();
+      syncMicrobitState(fromHardware);
+      render();
+    }
+
+    // ==========================================
+    // 3. 業務邏輯操作（申請、審批、入座、取消）
+    // ==========================================
+    function switchRole(newRole) {
+      state.role = newRole;
+      state.pinBuffer = '';
+      state.pinError = '';
+      state.isChangingPin = false;
+      document.getElementById('tab-user').classList.toggle('active', newRole === 'user');
+      document.getElementById('tab-admin').classList.toggle('active', newRole === 'admin');
+      render();
+    }
+
+    function updateApplicantField(field, value) {
+      state[field] = field === 'classNumber' ? parseInt(value, 10) : value;
+      render();
+    }
+
+    function adjustRequestMinutes(delta) {
+      state.requestedMinutes = Math.min(Math.max(state.requestedMinutes + delta, 1), 25);
+      render();
+    }
+
+    function togglePickSeat(seatIdx) {
+      if (getSeatBooking(seatIdx)) return; // 已被其他組別佔用或申請中
+      const idx = state.pickedSeats.indexOf(seatIdx);
+      if (idx >= 0) {
+        state.pickedSeats.splice(idx, 1);
+      } else {
+        state.pickedSeats.push(seatIdx);
+      }
+      render();
+    }
+
+    function submitBooking() {
+      if (state.pickedSeats.length === 0) return;
+      // 再次確認所選座位未被搶先佔用
+      const conflict = state.pickedSeats.some(s => getSeatBooking(s) !== null);
+      if (conflict) {
+        showNotice('⚠️ 部分所選座位剛被其他同學申請，請重新選擇空置座位。');
+        state.pickedSeats = state.pickedSeats.filter(s => getSeatBooking(s) === null);
+        render();
+        return;
+      }
+
+      const applicant = `${state.form} ${state.classLetter} 班 ${String(state.classNumber).padStart(2, '0')} 號`;
+      const newBooking = {
+        id: 'bk_' + Date.now(),
+        applicant,
+        seats: [...state.pickedSeats].sort((a, b) => a - b),
+        occupiedSeats: [],
+        durationMinutes: state.requestedMinutes,
+        remainingDiningSec: state.requestedMinutes * 60,
+        emptySecRemaining: 300,
+        status: 'pending'
+      };
+
+      state.bookings.push(newBooking);
+      state.pickedSeats = [];
+      saveState();
+      showNotice(`✅ 已提交 ${applicant} 的揀位申請，請等待管理員審批。`);
+      render();
+    }
+
+    function approveBooking(id) {
+      const b = state.bookings.find(item => item.id === id);
+      if (!b) return;
+      b.status = 'approved';
+      b.occupiedSeats = [];
+      b.emptySecRemaining = 300;
+      b.remainingDiningSec = b.durationMinutes * 60;
+      saveState();
+      syncMicrobitState(false);
+      showNotice(`✅ 已批准 ${b.applicant}（${formatSeatNames(b.seats)}）入座！`);
+      render();
+    }
+
+    function cancelOrRejectBooking(id, reasonText) {
+      const idx = state.bookings.findIndex(item => item.id === id);
+      if (idx === -1) return;
+      const removed = state.bookings.splice(idx, 1)[0];
+      saveState();
+      syncMicrobitState(false);
+      showNotice(reasonText || `✅ 已取消 ${removed.applicant} 的預約並釋放 ${formatSeatNames(removed.seats)}。`);
+      render();
+    }
+
+    function toggleSeatOccupied(seatIdx) {
+      const b = getSeatBooking(seatIdx);
+      if (!b || b.status !== 'approved') return;
+      const pos = b.occupiedSeats.indexOf(seatIdx);
+      if (pos >= 0) {
+        b.occupiedSeats.splice(pos, 1);
+      } else {
+        b.occupiedSeats.push(seatIdx);
+        b.emptySecRemaining = 300;
+      }
+      saveState();
+      syncMicrobitState(false);
+      render();
+    }
+
+    function triggerTenSecEmptyTest(id) {
+      const b = state.bookings.find(item => item.id === id);
+      if (!b) return;
+      b.occupiedSeats = [];
+      b.emptySecRemaining = 10;
+      saveState();
+      syncMicrobitState(false);
+      render();
+    }
+
+    function clearAllBookings() {
+      state.bookings = [];
+      state.pickedSeats = [];
+      saveState();
+      syncMicrobitState(false);
+      showNotice('🧹 已清空所有預約紀錄並鎖定 micro:bit。');
+      render();
+    }
+
+    // ==========================================
+    // 4. 零鍵盤管理員密碼鎖邏輯
+    // ==========================================
+    function handlePinKey(key) {
+      state.pinError = '';
+      if (key === 'CLEAR') {
+        state.pinBuffer = '';
+      } else if (key === 'DEL') {
+        state.pinBuffer = state.pinBuffer.slice(0, -1);
+      } else if (state.pinBuffer.length < 4) {
+        state.pinBuffer += key;
+        if (state.pinBuffer.length === 4) {
+          if (state.isChangingPin) {
+            state.adminPin = state.pinBuffer;
+            state.pinBuffer = '';
+            state.isChangingPin = false;
+            saveState();
+            showNotice(`🔑 管理員密碼已更新為 ${state.adminPin}`);
+          } else if (state.pinBuffer === state.adminPin) {
+            state.isAdminUnlocked = true;
+            state.pinBuffer = '';
+          } else {
+            state.pinError = '❌ 密碼錯誤，請重新點選';
+            state.pinBuffer = '';
+          }
+        }
+      }
+      render();
+    }
+
+    // ==========================================
+    // 5. 每秒計時器（用餐倒數 + 5分鐘無人自動取消）
+    // ==========================================
+    setInterval(() => {
+      let changed = false;
+      const toAutoCancel = [];
+
+      for (const b of state.bookings) {
+        if (b.status === 'approved') {
+          if (b.remainingDiningSec > 0) {
+            b.remainingDiningSec -= 1;
+            changed = true;
+          }
+          if (b.occupiedSeats.length === 0) {
+            if (b.emptySecRemaining > 0) {
+              b.emptySecRemaining -= 1;
+              changed = true;
+            }
+            if (b.emptySecRemaining <= 0) {
+              toAutoCancel.push(b);
+            }
+          } else {
+            if (b.emptySecRemaining !== 300) {
+              b.emptySecRemaining = 300;
+              changed = true;
+            }
+          }
+        }
+      }
+
+      if (toAutoCancel.length > 0) {
+        for (const expired of toAutoCancel) {
+          state.bookings = state.bookings.filter(item => item.id !== expired.id);
+          showNotice(`⏰ 因連續 5 分鐘無人入座，系統已自動取消 ${expired.applicant}（${formatSeatNames(expired.seats)}）。`);
+        }
+        saveState();
+        syncMicrobitState(false);
+        render();
+      } else if (changed) {
+        saveState();
+        render();
+      }
+    }, 1000);
+
+    // ==========================================
+    // 6. 畫面渲染引擎
+    // ==========================================
+    function renderTableDiagram(mode) {
+      const renderSeat = (idx) => {
+        const b = getSeatBooking(idx);
+        let cls = 'seat-free';
+        let sub = mode === 'user' ? '可點選' : '空置中';
+        let disabled = false;
+
+        if (b) {
+          if (b.status === 'pending') {
+            cls = 'seat-pending';
+            sub = `待批：${getShortLabel(b)}`;
+            disabled = true;
+          } else {
+            const isOcc = b.occupiedSeats.includes(idx);
+            cls = isOcc ? 'seat-occupied' : 'seat-reserved';
+            sub = `${isOcc ? '已入座' : '已預留'}・${getShortLabel(b)}`;
+            disabled = false; // 點選可切換「已入座 / 未入座」
+          }
+        } else if (mode === 'user' && state.pickedSeats.includes(idx)) {
+          cls = 'seat-picked';
+          sub = '已揀選 ✓';
+        } else if (mode === 'admin') {
+          disabled = true;
+        }
+
+        const clickHandler = b && b.status === 'approved'
+          ? `toggleSeatOccupied(${idx})`
+          : (mode === 'user' && !b ? `togglePickSeat(${idx})` : '');
+
+        return `
+          <button class="seat-btn ${cls}" ${disabled ? 'disabled' : ''} onclick="${clickHandler}">
+            <span class="seat-num">座位 ${idx + 1}</span>
+            <span class="seat-sub">${sub}</span>
+          </button>
+        `;
+      };
+
+      return `
+        <div class="table-diagram">
+          <div class="seat-row">${[0, 1, 2].map(renderSeat).join('')}</div>
+          <div class="table-surface">🍽️ 飯堂六人共用餐枱（已入座總數：${getTotalOccupiedCount()} / 6 人）</div>
+          <div class="seat-row">${[3, 4, 5].map(renderSeat).join('')}</div>
+        </div>
+      `;
+    }
+
+    function renderPinPad(title, subtitle, showCancel) {
+      const dots = [0, 1, 2, 3].map(i => `<div class="pin-dot ${i < state.pinBuffer.length ? 'filled' : ''}"></div>`).join('');
+      const keys = ['1','2','3','4','5','6','7','8','9','CLEAR','0','DEL'];
+      const buttons = keys.map(k => {
+        const label = k === 'CLEAR' ? '清除' : (k === 'DEL' ? '⌫' : k);
+        const cls = (k === 'CLEAR' || k === 'DEL') ? 'pin-key action' : 'pin-key';
+        return `<button class="${cls}" onclick="handlePinKey('${k}')">${label}</button>`;
+      }).join('');
+
+      return `
+        <div class="card" style="text-align:center;">
+          <div class="card-title" style="justify-content:center;">${title}</div>
+          <div class="helper-text">${subtitle}</div>
+          <div class="pin-dots">${dots}</div>
+          ${state.pinError ? `<div style="color:var(--danger);font-size:0.85rem;font-weight:700;margin-bottom:10px;">${state.pinError}</div>` : ''}
+          <div class="pin-grid">${buttons}</div>
+          ${showCancel ? `<button class="btn btn-gray" style="max-width:200px;" onclick="state.isChangingPin=false;state.pinBuffer='';render();">取消更改</button>` : ''}
+        </div>
+      `;
+    }
+
+    function renderUserView() {
+      const forms = ['中一','中二','中三','中四','中五','中六'];
+      const letters = ['A','B','C','D','E'];
+      const nums = Array.from({length: 35}, (_, i) => i + 1);
+
+      const bookingListHtml = state.bookings.length === 0
+        ? `<div class="helper-text">目前未有任何預約紀錄，歡迎點選上方空置座位提交申請。</div>`
+        : state.bookings.map(b => {
+            if (b.status === 'pending') {
+              return `
+                <div class="booking-item">
+                  <div class="booking-header">
+                    <strong>🎓 ${b.applicant}（${formatSeatNames(b.seats)}）</strong>
+                    <span class="badge badge-pending">⏳ 等待管理員審批</span>
+                  </div>
+                  <div class="helper-text" style="margin-bottom:8px;">自訂用餐時間：${b.durationMinutes} 分鐘</div>
+                  <div class="btn-row">
+                    <button class="btn btn-warning" onclick="cancelOrRejectBooking('${b.id}', '已撤回 ${b.applicant} 的申請。')">撤回申請</button>
+                    <button class="btn btn-primary" onclick="switchRole('admin')">前往管理員審批 ➡️</button>
+                  </div>
+                </div>
+              `;
+            } else {
+              const isEmpty = b.occupiedSeats.length === 0;
+              return `
+                <div class="booking-item" style="border-color:#86efac;background:#f0fdf4;">
+                  <div class="booking-header">
+                    <strong>🎓 ${b.applicant}（${formatSeatNames(b.seats)}）</strong>
+                    <span class="badge badge-approved">✅ 已批准使用中</span>
+                  </div>
+                  <div style="font-size:0.85rem;margin-bottom:6px;">
+                    已入座：<strong>${b.occupiedSeats.length} / ${b.seats.length} 人</strong> ｜
+                    剩餘用餐時間：<strong style="color:${b.remainingDiningSec <= 60 ? 'var(--danger)' : 'var(--primary)'};">${formatTime(b.remainingDiningSec)}</strong>
+                  </div>
+                  ${isEmpty ? `
+                    <div style="background:#fee2e2;color:#b91c1c;padding:6px 10px;border-radius:8px;font-size:0.78rem;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;">
+                      <span>⚠️ 目前 0 人入座，${formatTime(b.emptySecRemaining)} 後自動取消</span>
+                      <button style="border:none;background:#fecaca;color:#991b1b;font-weight:700;padding:4px 8px;border-radius:6px;cursor:pointer;" onclick="triggerTenSecEmptyTest('${b.id}')">10秒測試</button>
+                    </div>
+                  ` : `<div class="helper-text" style="color:var(--success);margin-bottom:8px;">🟢 已有人入座（點選上方綠色/藍色座位可切換入座狀態）</div>`}
+                  <button class="btn btn-danger" style="width:100%;" onclick="cancelOrRejectBooking('${b.id}')">🏁 用餐完畢，手動取消並釋放座位</button>
+                </div>
+              `;
+            }
+          }).join('');
+
+      return `
+        <div class="card">
+          <div class="card-title">🎓 步驟 1：選擇學生班別及學號（免打字）</div>
+          <div class="picker-row">
+            <select onchange="updateApplicantField('form', this.value)">
+              ${forms.map(f => `<option value="${f}" ${state.form === f ? 'selected' : ''}>${f}</option>`).join('')}
+            </select>
+            <select onchange="updateApplicantField('classLetter', this.value)">
+              ${letters.map(l => `<option value="${l}" ${state.classLetter === l ? 'selected' : ''}>${l} 班</option>`).join('')}
+            </select>
+            <select onchange="updateApplicantField('classNumber', this.value)">
+              ${nums.map(n => `<option value="${n}" ${state.classNumber === n ? 'selected' : ''}>${String(n).padStart(2,'0')} 號</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>🪑 步驟 2：點選空置座位</span>
+            <span style="font-size:0.85rem;color:var(--primary);">已選 ${state.pickedSeats.length} 人</span>
+          </div>
+          ${renderTableDiagram('user')}
+          <div class="helper-text">已選座位：<strong>${formatSeatNames(state.pickedSeats)}</strong>（已被其他組別預留或申請中之座位會自動鎖定）</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>⏱️ 步驟 3：自行設定用餐時間</span>
+            <span style="color:var(--primary);">${state.requestedMinutes} 分鐘</span>
+          </div>
+          <div class="btn-row" style="margin-bottom:12px;">
+            <button class="btn btn-blue" onclick="adjustRequestMinutes(-5)">-5 分鐘</button>
+            <button class="btn btn-blue" onclick="adjustRequestMinutes(-1)">-1 分鐘</button>
+            <button class="btn btn-blue" onclick="adjustRequestMinutes(1)">+1 分鐘</button>
+            <button class="btn btn-blue" onclick="adjustRequestMinutes(5)">+5 分鐘</button>
+          </div>
+          <button class="btn btn-success" style="width:100%;padding:14px;" ${state.pickedSeats.length === 0 ? 'disabled' : ''} onclick="submitBooking()">
+            ${state.pickedSeats.length === 0 ? '請先點選至少 1 個空置座位' : `提交揀位申請（${state.form}${state.classLetter} ${String(state.classNumber).padStart(2,'0')}號 ・ ${state.pickedSeats.length} 人）`}
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">📋 目前所有組別預約與狀態（自動儲存）</div>
+          ${bookingListHtml}
+        </div>
+      `;
+    }
+
+    function renderAdminView() {
+      if (!state.isAdminUnlocked) {
+        return renderPinPad('🔒 請輸入管理員 4 位數字密碼', '（預設密碼：1234 ・ 全程螢幕點選，無鍵盤）', false);
+      }
+
+      const adminListHtml = state.bookings.length === 0
+        ? `<div class="helper-text">目前沒有任何學生申請或使用紀錄（micro:bit 慢閃橫線待命中）。</div>`
+        : state.bookings.map(b => {
+            if (b.status === 'pending') {
+              return `
+                <div class="booking-item" style="border-color:#fdba74;background:#fff7ed;">
+                  <div class="booking-header">
+                    <strong>🎓 ${b.applicant}</strong>
+                    <span class="badge badge-pending">⏳ 待審批申請</span>
+                  </div>
+                  <div style="font-size:0.85rem;margin-bottom:8px;">
+                    申請座位：<strong>${formatSeatNames(b.seats)}</strong>（共 ${b.seats.length} 人）｜ 自訂時間：${b.durationMinutes} 分鐘
+                  </div>
+                  <div class="btn-row">
+                    <button class="btn btn-success" onclick="approveBooking('${b.id}')">✅ 同意批准放入</button>
+                    <button class="btn btn-danger" onclick="cancelOrRejectBooking('${b.id}', '❌ 已拒絕 ${b.applicant} 的申請。')">❌ 拒絕</button>
+                  </div>
+                </div>
+              `;
+            } else {
+              return `
+                <div class="booking-item" style="border-color:#86efac;background:#f0fdf4;">
+                  <div class="booking-header">
+                    <strong>🎓 ${b.applicant}（${formatSeatNames(b.seats)}）</strong>
+                    <span class="badge badge-approved">✅ 使用中（${b.occupiedSeats.length}/${b.seats.length} 入座）</span>
+                  </div>
+                  <div style="font-size:0.82rem;margin-bottom:8px;">
+                    剩餘用餐時間：<strong>${formatTime(b.remainingDiningSec)}</strong> ｜
+                    無人自動取消倒數：<strong>${b.occupiedSeats.length === 0 ? formatTime(b.emptySecRemaining) : '已暫停（有人入座）'}</strong>
+                  </div>
+                  <div class="btn-row">
+                    ${b.occupiedSeats.length === 0 ? `<button class="btn btn-warning" onclick="triggerTenSecEmptyTest('${b.id}')">10秒自動取消測試</button>` : ''}
+                    <button class="btn btn-danger" onclick="cancelOrRejectBooking('${b.id}')">🛑 強制取消並釋放</button>
+                  </div>
+                </div>
+              `;
+            }
+          }).join('');
+
+      return `
+        <div class="card" style="padding:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span style="font-size:0.85rem;font-weight:700;color:var(--success);">🔓 管理員已驗證（密碼：${state.adminPin}）</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-blue" style="padding:6px 10px;font-size:0.8rem;" onclick="state.isChangingPin=!state.isChangingPin;state.pinBuffer='';render();">🔑 改密碼</button>
+              <button class="btn btn-danger" style="padding:6px 10px;font-size:0.8rem;" onclick="state.isAdminUnlocked=false;state.isChangingPin=false;render();">🔒 上鎖</button>
+            </div>
+          </div>
+        </div>
+
+        ${state.isChangingPin ? renderPinPad('🔑 設定新管理員 4 位數字密碼', '請直接點選 4 個新數字', true) : ''}
+
+        <div class="card">
+          <div class="card-title">📡 micro:bit 硬件藍牙控制</div>
+          <div class="ble-bar">
+            <div style="font-size:0.85rem;font-weight:600;">
+              <span class="dot" style="background:${bleConnected ? 'var(--success)' : 'var(--warning)'};"></span>
+              ${bleStatusText}
+            </div>
+            ${bleConnected
+              ? `<button class="btn btn-gray" style="flex:0 0 auto;" onclick="disconnectMicrobit()">斷開連線</button>`
+              : `<button class="btn btn-primary" style="flex:0 0 auto;" onclick="connectMicrobit()">搜尋並連接 micro:bit</button>`
+            }
+          </div>
+          <div class="helper-text">提示：請使用 Android 手機或電腦版 Chrome 瀏覽器連接 micro:bit；連通後會自動同步全枱總入座人數並持續閃爍提示。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>🗺️ 管理員六人餐枱實時總覽圖</span>
+            <span style="font-size:0.85rem;color:var(--success);">總入座 ${getTotalOccupiedCount()}/6 人</span>
+          </div>
+          ${renderTableDiagram('admin')}
+          <div class="helper-text">提示：點選圖上「已預留 / 已入座」座位可直接切換入座狀態，並即時同步去 micro:bit。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>🛡️ 多組申請審批與管理清單</span>
+            ${state.bookings.length > 0 ? `<button class="btn btn-gray" style="flex:0 0 auto;padding:4px 10px;font-size:0.78rem;" onclick="clearAllBookings()">清空全部</button>` : ''}
+          </div>
+          ${adminListHtml}
+        </div>
+      `;
+    }
+
+    function render() {
+      const container = document.getElementById('app-content');
+      container.innerHTML = state.role === 'user' ? renderUserView() : renderAdminView();
+    }
+
+    // 初始化啟動
+    loadState();
+    render();
+  </script>
+</body>
+</html>
