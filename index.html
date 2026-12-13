@@ -282,15 +282,12 @@
     let adminPin = localStorage.getItem(PIN_KEY) || "1234";
 
     let aiDetectedSeats = [false, false, false, false, false, false];
-    let isAiAutoEnabled = false; // 預設關閉自動感應，防止對住空枱誤報
+    let isAiAutoEnabled = false;
 
     let pickedSeats = [], requestedMinutes = 25, justSubmittedName = "";
     let isAdminMode = false, isAdminUnlocked = false, isChangingPin = false, pinBuffer = "";
     let tapCount = 0, lastTapTime = 0;
 
-    // ==========================================
-    // 1. 提示音（Web Audio）＋ 粵語語音播報
-    // ==========================================
     let audioCtx = null;
 
     function unlockAudioSilently() {
@@ -387,9 +384,6 @@
       showNotice("🔄 已清除所有鏡頭佔用標記，全枱回復空置狀態。", false);
     }
 
-    // ==========================================
-    // 2. 實時鏡頭與可開關 AI 識別引擎
-    // ==========================================
     let mediaStream = null;
     let useFrontCam = true;
     let cocoModel = null;
@@ -610,9 +604,6 @@
       }, 800);
     }
 
-    // ==========================================
-    // 3. 買飯訂位、6 座位獨立狀態與管理員邏輯
-    // ==========================================
     window.addEventListener("storage", (e) => {
       if (e.key === STORAGE_KEY) {
         bookings = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
