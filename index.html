@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>🍽️ 飯堂六人枱座位管理系統（鏡頭＋聲音提醒版）</title>
+  <title>🍽️ 飯堂六人枱座位管理系統</title>
   <style>
     :root {
       --bg: #f2f4f8; --card: #ffffff; --text: #1c1c1e; --sub: #6e6e73;
@@ -19,7 +19,7 @@
     .pill.sound-on { background: #dcfce7; color: #15803d; }
 
     .card { background: var(--card); border-radius: 16px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
-    .card-hd { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap; }
     .card-title { font-size: 16px; font-weight: 700; margin: 0; }
     .muted { font-size: 12px; color: var(--sub); }
 
@@ -63,11 +63,13 @@
     .action-row { display: flex; gap: 8px; }
     .action-row .btn { flex: 1; }
 
-    .video-box { position: relative; width: 100%; height: 210px; background: #111; border-radius: 12px; overflow: hidden; display: none; }
+    /* 鏡頭預覽區 */
+    .video-box { position: relative; width: 100%; height: 230px; background: #1c1c1e; border-radius: 12px; overflow: hidden; display: none; }
     .video-box.active { display: block; }
-    video { width: 100%; height: 100%; object-fit: cover; }
+    video { width: 100%; height: 100%; object-fit: cover; display: block; background: #1c1c1e; }
+    .guide-frame { position: absolute; top: 18%; left: 22%; right: 22%; bottom: 22%; border: 2px dashed rgba(255,255,255,0.65); border-radius: 12px; pointer-events: none; }
+    .video-top-tag { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,0.68); color: #fff; font-size: 11px; padding: 4px 9px; border-radius: 6px; font-weight: 600; }
     .video-bar { position: absolute; bottom: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .cam-tag { background: rgba(0,0,0,0.68); color: #fff; font-size: 11px; padding: 4px 8px; border-radius: 6px; font-weight: 600; }
 
     .pin-dots { display: flex; justify-content: center; gap: 14px; margin: 12px 0; }
     .dot { width: 14px; height: 14px; border-radius: 50%; background: #d1d1d6; }
@@ -89,7 +91,7 @@
     <div class="header">
       <h1 id="secretTitle">🍽️ 飯堂六人枱座位管理系統</h1>
       <div class="pills">
-        <button class="pill" id="soundPill" onclick="unlockAndTestAudio()">🔊 點擊開啟聲音提醒</button>
+        <button class="pill" id="soundPill" onclick="testAudioManually()">🔊 點擊開啟／測試聲音</button>
         <span class="pill">📷 鏡頭感應＋語音提醒</span>
         <span class="pill">🛡️ 超時 3 分鐘自動取消</span>
       </div>
@@ -100,28 +102,34 @@
       <button class="btn btn-sm btn-soft" onclick="hideNotice()">關閉</button>
     </div>
 
-    <!-- 餐枱實時鏡頭監察＋有人坐低感應卡 -->
+    <!-- 餐枱實時鏡頭感應卡 -->
     <div class="card">
       <div class="card-hd">
         <h2 class="card-title">📷 餐枱實時鏡頭感應（不錄影）</h2>
         <span class="badge badge-approved" id="camBadge">待機中</span>
       </div>
+
       <div class="video-box" id="videoBox">
-        <video id="tableVideo" autoplay playsinline muted></video>
+        <video id="tableVideo" autoplay playsinline webkit-playsinline muted></video>
+        <div class="guide-frame"></div>
+        <span class="video-top-tag" id="camLensTag">鏡頭啟動中...</span>
         <div class="video-bar">
-          <span class="cam-tag" id="camLensTag">前置鏡頭感應中</span>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="btn btn-sm btn-soft" onclick="recalibrateEmptySeat()">📸 重設空位基準</button>
+            <button class="btn btn-sm btn-orange" onclick="manualSitDemo()">🧪 模擬有人坐低</button>
+          </div>
           <div style="display:flex; gap:6px;">
-            <button class="btn btn-sm btn-orange" onclick="triggerSitDownAlert(true)">🧪 模擬有人坐低</button>
             <button class="btn btn-sm btn-blue" onclick="switchCamera()">🔄 切換鏡頭</button>
             <button class="btn btn-sm btn-red" onclick="stopCamera()">關閉</button>
           </div>
         </div>
       </div>
+
       <div id="camStartRow" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <span class="muted">開啟鏡頭感應：影到有人坐低即發出「叮咚」及語音提醒有人坐</span>
+        <span class="muted">開啟鏡頭對準座位（畫面安定 3 秒後開始感應；有人坐低會提醒一次）</span>
         <div style="display:flex; gap:6px;">
-          <button class="btn btn-sm btn-orange" onclick="triggerSitDownAlert(true)">🧪 測試聲音提醒</button>
-          <button class="btn btn-sm btn-blue" onclick="startCamera()">開啟鏡頭感應</button>
+          <button class="btn btn-sm btn-orange" onclick="manualSitDemo()">🧪 測試提醒</button>
+          <button class="btn btn-sm btn-blue" onclick="startCamera()">開啟鏡頭</button>
         </div>
       </div>
     </div>
@@ -255,9 +263,9 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "canteen_web_cam_sound_v1";
-    const PIN_KEY = "canteen_web_cam_pin_v1";
-    const HISTORY_KEY = "canteen_web_cam_hist_v1";
+    const STORAGE_KEY = "canteen_web_fixed_v2";
+    const PIN_KEY = "canteen_web_fixed_pin_v2";
+    const HISTORY_KEY = "canteen_web_fixed_hist_v2";
 
     let bookings = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     let historyLogs = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
@@ -268,50 +276,48 @@
     let tapCount = 0, lastTapTime = 0;
 
     // ==========================================
-    // 1. iPad 提示音（Web Audio）＋ 粵語語音播報引擎
+    // 1. 提示音（Web Audio）＋ 粵語語音播報
     // ==========================================
     let audioCtx = null;
-    let isSoundEnabled = false;
 
-    function ensureAudioContext() {
-      if (!audioCtx) {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (AudioContextClass) audioCtx = new AudioContextClass();
-      }
-      if (audioCtx && audioCtx.state === "suspended") {
-        audioCtx.resume();
-      }
+    function unlockAudioSilently() {
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+        const pill = document.getElementById("soundPill");
+        pill.textContent = "🔊 聲音提醒：已就緒";
+        pill.classList.add("sound-on");
+      } catch (_) {}
     }
 
     function playChime() {
       try {
-        ensureAudioContext();
+        unlockAudioSilently();
         if (!audioCtx) return;
         const now = audioCtx.currentTime;
 
-        // 第一聲：880Hz (A5)
         const osc1 = audioCtx.createOscillator();
         const gain1 = audioCtx.createGain();
         osc1.type = "sine";
         osc1.frequency.setValueAtTime(880, now);
-        gain1.gain.setValueAtTime(0.28, now);
-        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-        osc1.connect(gain1);
-        gain1.connect(audioCtx.destination);
-        osc1.start(now);
-        osc1.stop(now + 0.35);
+        gain1.gain.setValueAtTime(0.25, now);
+        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+        osc1.connect(gain1); gain1.connect(audioCtx.destination);
+        osc1.start(now); osc1.stop(now + 0.32);
 
-        // 第二聲：1174.66Hz (D6) 清脆叮咚聲
         const osc2 = audioCtx.createOscillator();
         const gain2 = audioCtx.createGain();
         osc2.type = "sine";
-        osc2.frequency.setValueAtTime(1174.66, now + 0.16);
-        gain2.gain.setValueAtTime(0.32, now + 0.16);
-        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
-        osc2.connect(gain2);
-        gain2.connect(audioCtx.destination);
-        osc2.start(now + 0.16);
-        osc2.stop(now + 0.65);
+        osc2.frequency.setValueAtTime(1174.66, now + 0.15);
+        gain2.gain.setValueAtTime(0.28, now + 0.15);
+        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+        osc2.connect(gain2); gain2.connect(audioCtx.destination);
+        osc2.start(now + 0.15); osc2.stop(now + 0.6);
       } catch (_) {}
     }
 
@@ -321,21 +327,16 @@
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(text);
         utter.lang = "zh-HK";
-        utter.rate = 1.02;
-        utter.pitch = 1.05;
+        utter.rate = 1.0;
         window.speechSynthesis.speak(utter);
       } catch (_) {}
     }
 
-    function unlockAndTestAudio() {
-      ensureAudioContext();
-      isSoundEnabled = true;
-      const pill = document.getElementById("soundPill");
-      pill.textContent = "🔊 聲音提醒：已開啟（點擊測試）";
-      pill.classList.add("sound-on");
+    function testAudioManually() {
+      unlockAudioSilently();
       playChime();
-      speakReminder("聲音提醒已開啟，呢個位有人坐會即時通知你。");
-      showNotice("🔊 聲音及語音提醒已開啟！", false);
+      speakReminder("聲音提醒測試正常。");
+      showNotice("🔊 聲音及語音提醒測試正常！", false);
     }
 
     function notifySeatedAlert(bannerMsg, speechMsg, isWarning = true) {
@@ -344,19 +345,8 @@
       speakReminder(speechMsg);
     }
 
-    // 有人坐低觸發提醒（支援鏡頭自動感應或手動模擬）
-    let lastSitAlertTime = 0;
-    function triggerSitDownAlert(forceManual = false) {
-      const now = Date.now();
-      if (!forceManual && now - lastSitAlertTime < 12000) return; // 12秒冷卻防止重複狂響
-      lastSitAlertTime = now;
-
-      const badge = document.getElementById("camBadge");
-      badge.textContent = "🔔 感應到有人坐低！";
-      setTimeout(() => {
-        if (mediaStream) badge.textContent = "🟢 監察感應中";
-      }, 4000);
-
+    function manualSitDemo() {
+      unlockAudioSilently();
       notifySeatedAlert(
         "🔔 提醒：偵測到有人坐低！此座位已有人入座。",
         "請注意，呢個座位已經有人坐啦！",
@@ -365,7 +355,206 @@
     }
 
     // ==========================================
-    // 2. 狀態儲存與畫面互動邏輯
+    // 2. 修正版相機開啟、前後鏡切換、穩定對焦＋單次入座感應
+    // ==========================================
+    let mediaStream = null;
+    let useFrontCam = true;
+    let detectTimer = null;
+    let baselineFrame = null;      // 空位基準畫面
+    let warmupTicks = 0;           // 開鏡／轉鏡穩定倒數（防止未影清楚就亂報）
+    let consecutiveSitHits = 0;    // 連續偵測有人坐低次數
+    let consecutiveEmptyHits = 0;  // 連續偵測空位次數
+    let isPersonCurrentlySeated = false; // 狀態鎖定：確保同一個人坐低只提醒一次
+
+    async function startCamera() {
+      unlockAudioSilently();
+      const videoBox = document.getElementById("videoBox");
+      const videoEl = document.getElementById("tableVideo");
+      const badge = document.getElementById("camBadge");
+      const tag = document.getElementById("camLensTag");
+
+      // 1. 先停掉舊串流並清空
+      stopDetectionLoop();
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      videoEl.srcObject = null;
+
+      // 2. 先顯示預覽容器（防止 Safari 喺隱藏容器下 render 出黑畫面）
+      videoBox.classList.add("active");
+      document.getElementById("camStartRow").style.display = "none";
+      badge.textContent = "啟動中...";
+      tag.textContent = "正在開啟鏡頭...";
+
+      // 等待 150ms 確保舊鏡頭硬件已釋放
+      await new Promise(r => setTimeout(r, 150));
+
+      try {
+        const preferredFacing = useFrontCam ? "user" : "environment";
+        try {
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { exact: preferredFacing } },
+            audio: false
+          });
+        } catch (_) {
+          // 若裝置只有單一鏡頭（例如桌面電腦），自動退回預設可用鏡頭
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: preferredFacing },
+            audio: false
+          });
+        }
+
+        // 3. 設定 Safari 必備屬性並強制 play()
+        videoEl.muted = true;
+        videoEl.playsInline = true;
+        videoEl.setAttribute("playsinline", "true");
+        videoEl.setAttribute("webkit-playsinline", "true");
+        videoEl.style.transform = useFrontCam ? "scaleX(-1)" : "scaleX(1)";
+        videoEl.srcObject = mediaStream;
+
+        await videoEl.play();
+
+        badge.textContent = "⏳ 對焦穩定中";
+        tag.textContent = `${useFrontCam ? "前置鏡頭" : "後置鏡頭"}｜等待畫面穩定 (3秒)...`;
+        startSmartSeatDetection(videoEl);
+      } catch (err) {
+        videoBox.classList.remove("active");
+        document.getElementById("camStartRow").style.display = "flex";
+        badge.textContent = "❌ 無法開啟";
+        showNotice("⚠️ 無法開啟鏡頭，請確認 Safari 已允許相機權限。", true);
+      }
+    }
+
+    function stopCamera() {
+      stopDetectionLoop();
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      const videoEl = document.getElementById("tableVideo");
+      videoEl.srcObject = null;
+      document.getElementById("videoBox").classList.remove("active");
+      document.getElementById("camStartRow").style.display = "flex";
+      document.getElementById("camBadge").textContent = "已關閉";
+    }
+
+    function switchCamera() {
+      useFrontCam = !useFrontCam;
+      startCamera();
+    }
+
+    function stopDetectionLoop() {
+      if (detectTimer) {
+        clearInterval(detectTimer);
+        detectTimer = null;
+      }
+      baselineFrame = null;
+      warmupTicks = 0;
+      consecutiveSitHits = 0;
+      consecutiveEmptyHits = 0;
+      isPersonCurrentlySeated = false;
+    }
+
+    function recalibrateEmptySeat() {
+      baselineFrame = null;
+      warmupTicks = 2;
+      consecutiveSitHits = 0;
+      isPersonCurrentlySeated = false;
+      document.getElementById("camBadge").textContent = "📸 重設空位中";
+      document.getElementById("camLensTag").textContent = "請保持空位 2 秒以記錄基準畫面...";
+    }
+
+    function startSmartSeatDetection(videoEl) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 48;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+      warmupTicks = 4; // 4 * 800ms = 約 3.2 秒，等鏡頭對焦及光暗完全穩定
+      baselineFrame = null;
+      consecutiveSitHits = 0;
+      consecutiveEmptyHits = 0;
+      isPersonCurrentlySeated = false;
+
+      detectTimer = setInterval(() => {
+        if (!mediaStream || videoEl.readyState < 2 || videoEl.videoWidth === 0) return;
+
+        ctx.drawImage(videoEl, 0, 0, 64, 48);
+        const currentData = ctx.getImageData(0, 0, 64, 48).data;
+
+        const badge = document.getElementById("camBadge");
+        const tag = document.getElementById("camLensTag");
+        const lensName = useFrontCam ? "前置鏡頭" : "後置鏡頭";
+
+        // 階段 1：等待鏡頭對焦與光暗穩定（期間不作任何誤報）
+        if (warmupTicks > 0) {
+          warmupTicks--;
+          tag.textContent = `${lensName}｜對焦穩定中 (${Math.ceil(warmupTicks * 0.8)}秒)...`;
+          if (warmupTicks === 0) {
+            baselineFrame = new Uint8ClampedArray(currentData);
+            badge.textContent = "🟢 監察空位中";
+            tag.textContent = `${lensName}｜已鎖定空位基準（有人坐低會提醒一次）`;
+          }
+          return;
+        }
+
+        if (!baselineFrame) {
+          baselineFrame = new Uint8ClampedArray(currentData);
+          return;
+        }
+
+        // 階段 2：只比對畫面中央虛線框區域（x: 16~48, y: 10~38），忽略背景路人
+        let diffPixels = 0;
+        let totalRegionPixels = 0;
+        for (let y = 10; y < 38; y++) {
+          for (let x = 16; x < 48; x++) {
+            const idx = (y * 64 + x) * 4;
+            const diff = Math.abs(currentData[idx] - baselineFrame[idx])
+                       + Math.abs(currentData[idx + 1] - baselineFrame[idx + 1])
+                       + Math.abs(currentData[idx + 2] - baselineFrame[idx + 2]);
+            if (diff > 95) diffPixels++;
+            totalRegionPixels++;
+          }
+        }
+
+        const occupancyRatio = diffPixels / totalRegionPixels;
+
+        // 超過 32% 中央區域被遮擋，代表有人坐入框內
+        if (occupancyRatio > 0.32) {
+          consecutiveSitHits++;
+          consecutiveEmptyHits = 0;
+
+          // 連續 2 次（約 1.6 秒）確認有人坐定，且之前未提醒過 -> 只響一次！
+          if (consecutiveSitHits >= 2 && !isPersonCurrentlySeated) {
+            isPersonCurrentlySeated = true;
+            badge.textContent = "🔔 有人入座中";
+            tag.textContent = `${lensName}｜偵測到有人坐低（已發出一次提醒）`;
+            notifySeatedAlert(
+              "🔔 提醒：鏡頭偵測到有人坐低！此座位已有人入座。",
+              "請注意，呢個座位已經有人坐啦！",
+              true
+            );
+          }
+        } else {
+          // 畫面回復空位狀態
+          consecutiveSitHits = 0;
+          if (isPersonCurrentlySeated) {
+            consecutiveEmptyHits++;
+            // 連續 3 次（約 2.4 秒）確認人已離開，才解除鎖定
+            if (consecutiveEmptyHits >= 3) {
+              isPersonCurrentlySeated = false;
+              consecutiveEmptyHits = 0;
+              badge.textContent = "🟢 監察空位中";
+              tag.textContent = `${lensName}｜座位已空出，待機感應下一位`;
+            }
+          }
+        }
+      }, 800);
+    }
+
+    // ==========================================
+    // 3. 預約系統與管理員邏輯
     // ==========================================
     window.addEventListener("storage", (e) => {
       if (e.key === STORAGE_KEY) {
@@ -406,7 +595,6 @@
       numSelect.appendChild(opt);
     }
 
-    // 隱蔽管理員入口（2秒內連按標題5下）
     document.getElementById("secretTitle").addEventListener("click", () => {
       if (isAdminMode) return;
       const now = Date.now();
@@ -567,7 +755,6 @@
       });
     }
 
-    // 每秒倒數 ＋ 超時 3 分鐘自動 Kill Switch
     setInterval(() => {
       let changed = false;
       const killed = [];
@@ -600,81 +787,6 @@
       }
     }, 1000);
 
-    // ==========================================
-    // 3. 鏡頭實時畫面 ＋ 有人坐低動態偵測
-    // ==========================================
-    let mediaStream = null, useFrontCam = true;
-    let motionTimer = null, prevFrameData = null;
-
-    async function startCamera() {
-      try {
-        unlockAndTestAudio(); // 開鏡頭時順便解鎖 iPad 聲音權限
-        if (mediaStream) mediaStream.getTracks().forEach(t => t.stop());
-        mediaStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: useFrontCam ? "user" : "environment" },
-          audio: false
-        });
-        const videoEl = document.getElementById("tableVideo");
-        videoEl.srcObject = mediaStream;
-        document.getElementById("videoBox").classList.add("active");
-        document.getElementById("camStartRow").style.display = "none";
-        document.getElementById("camBadge").textContent = "🟢 監察感應中";
-        document.getElementById("camLensTag").textContent = useFrontCam ? "前置鏡頭感應中" : "後置鏡頭感應中";
-        startMotionDetection(videoEl);
-      } catch (_) {
-        document.getElementById("camBadge").textContent = "❌ 未允許相機";
-        showNotice("⚠️ 無法開啟鏡頭，請檢查 Safari 相機權限設定。", true);
-      }
-    }
-
-    function stopCamera() {
-      if (motionTimer) { clearInterval(motionTimer); motionTimer = null; }
-      prevFrameData = null;
-      if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
-      document.getElementById("videoBox").classList.remove("active");
-      document.getElementById("camStartRow").style.display = "flex";
-      document.getElementById("camBadge").textContent = "已關閉";
-    }
-
-    function switchCamera() {
-      useFrontCam = !useFrontCam;
-      prevFrameData = null;
-      startCamera();
-    }
-
-    // 輕量級鏡頭畫面變化偵測（影到有人坐入畫面即觸發提醒）
-    function startMotionDetection(videoEl) {
-      if (motionTimer) clearInterval(motionTimer);
-      const canvas = document.createElement("canvas");
-      canvas.width = 64;
-      canvas.height = 48;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-
-      motionTimer = setInterval(() => {
-        if (!mediaStream || videoEl.readyState < 2) return;
-        ctx.drawImage(videoEl, 0, 0, 64, 48);
-        const frame = ctx.getImageData(0, 0, 64, 48).data;
-
-        if (prevFrameData) {
-          let changedPixels = 0;
-          for (let i = 0; i < frame.length; i += 4) {
-            const diff = Math.abs(frame[i] - prevFrameData[i])
-                       + Math.abs(frame[i + 1] - prevFrameData[i + 1])
-                       + Math.abs(frame[i + 2] - prevFrameData[i + 2]);
-            if (diff > 75) changedPixels++;
-          }
-          // 當畫面中央超過 18% 區域出現明顯變化（有人坐低）
-          if (changedPixels > (64 * 48 * 0.18)) {
-            triggerSitDownAlert(false);
-          }
-        }
-        prevFrameData = new Uint8ClampedArray(frame);
-      }, 900);
-    }
-
-    // ==========================================
-    // 4. 餐枱與清單渲染
-    // ==========================================
     function renderTableDiagram(containerId, isAdmin) {
       const container = document.getElementById(containerId);
       container.innerHTML = "";
@@ -697,11 +809,11 @@
           } else if (isPicked) { btn.classList.add("picked"); sub = "已揀選 ✓"; }
           btn.innerHTML = `<span class="s-num">座位 ${idx + 1}</span><span class="s-sub">${sub}</span>`;
           btn.onclick = () => {
+            unlockAudioSilently();
             if (isAdmin && b && b.status === "approved") {
               toggleSeatOccupied(idx);
             } else if (!isAdmin) {
               if (b) {
-                // 學生誤撳已經有人坐或待批嘅座位：即時彈窗＋響聲提醒！
                 notifySeatedAlert(
                   `⚠️ 提醒：座位 ${idx + 1} 已經有人坐／預約咗（${b.applicant}），請揀其他空位！`,
                   `請注意，${idx + 1}號位已經有人坐啦，請揀其他空位。`,
