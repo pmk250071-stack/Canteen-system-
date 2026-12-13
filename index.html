@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>🍽️ 飯堂六人枱座位管理系統（零誤報穩陣版）</title>
+  <title>🍽️ 飯堂六人枱座位管理系統（高速防卡死版）</title>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
   <style>
@@ -97,7 +97,7 @@
       <h1 id="secretTitle">🍽️ 飯堂六人枱座位管理系統</h1>
       <div class="pills">
         <button class="pill" id="soundPill" onclick="testAudioManually()">🔊 點擊開啟／測試聲音</button>
-        <span class="pill">📷 實時鏡頭（零誤報版）</span>
+        <span class="pill">📷 實時鏡頭（高速防卡死版）</span>
         <span class="pill">🛡️ 超時 3 分鐘自動取消</span>
       </div>
     </div>
@@ -138,7 +138,7 @@
       </div>
 
       <div class="cam-controls-bar">
-        <button class="btn btn-sm btn-soft" id="aiToggleBtn" onclick="toggleAiAutoDetect()">🤖 AI 自動認人：已關閉（防誤報）</button>
+        <button class="btn btn-sm btn-soft" id="aiToggleBtn" onclick="toggleAiAutoDetect()">🤖 AI 自動認人：已關閉（點擊開啟）</button>
         <button class="btn btn-sm btn-orange" onclick="simulateSingleSeatAI(0)">🧪 模擬 1號位坐人</button>
         <button class="btn btn-sm btn-soft" onclick="clearAllCamSeats()">🔄 清除鏡頭佔用</button>
       </div>
@@ -273,9 +273,9 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "canteen_stable_v5";
-    const PIN_KEY = "canteen_stable_pin_v5";
-    const HISTORY_KEY = "canteen_stable_hist_v5";
+    const STORAGE_KEY = "canteen_fast_v6";
+    const PIN_KEY = "canteen_fast_pin_v6";
+    const HISTORY_KEY = "canteen_fast_hist_v6";
 
     let bookings = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     let historyLogs = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
@@ -384,6 +384,9 @@
       showNotice("🔄 已清除所有鏡頭佔用標記，全枱回復空置狀態。", false);
     }
 
+    // ==========================================
+    // 2. 高速 AI 模型載入（3MB 輕量版 ＋ 15秒逾時防卡死）
+    // ==========================================
     let mediaStream = null;
     let useFrontCam = true;
     let cocoModel = null;
@@ -393,9 +396,14 @@
 
     async function ensureCocoModel() {
       if (cocoModel) return cocoModel;
-      if (typeof cocoSsd !== "undefined") {
-        cocoModel = await cocoSsd.load({ base: "mobilenet_v2" });
+      if (typeof cocoSsd === "undefined") {
+        throw new Error("AI 程式庫未成功載入，請檢查 Wi-Fi 連線後重整網頁。");
       }
+      const loadPromise = cocoSsd.load({ base: "lite_mobilenet_v2" });
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("AI 模型下載逾時（超過 15 秒），請改用「模擬 1號位坐人」或檢查 Wi-Fi。")), 15000)
+      );
+      cocoModel = await Promise.race([loadPromise, timeoutPromise]);
       return cocoModel;
     }
 
@@ -406,22 +414,32 @@
       const badge = document.getElementById("camBadge");
 
       if (!isAiAutoEnabled) {
-        isAiAutoEnabled = true;
-        btn.textContent = "⏳ 載入 AI 模型中...";
+        btn.disabled = true;
+        btn.textContent = "⏳ 載入高速 AI 模型中...";
         btn.className = "btn btn-sm btn-orange";
-        if (!mediaStream) await startCamera();
-        await ensureCocoModel();
-        btn.textContent = "🤖 AI 自動認人：已開啟（點擊關閉）";
-        btn.className = "btn btn-sm btn-green";
-        if (mediaStream) {
-          badge.textContent = "🟢 AI 自動認人中";
-          tag.textContent = `${useFrontCam ? "前置鏡頭" : "後置鏡頭"}｜AI 自動認人開啟中`;
-          startAIPersonDetection(document.getElementById("tableVideo"));
+        try {
+          if (!mediaStream) await startCamera();
+          await ensureCocoModel();
+          isAiAutoEnabled = true;
+          btn.disabled = false;
+          btn.textContent = "🤖 AI 自動認人：已開啟（點擊關閉）";
+          btn.className = "btn btn-sm btn-green";
+          if (mediaStream) {
+            badge.textContent = "🟢 AI 自動認人中";
+            tag.textContent = `${useFrontCam ? "前置鏡頭" : "後置鏡頭"}｜AI 自動認人開啟中`;
+            startAIPersonDetection(document.getElementById("tableVideo"));
+          }
+        } catch (err) {
+          isAiAutoEnabled = false;
+          btn.disabled = false;
+          btn.textContent = "🤖 AI 自動認人：載入失敗（點擊重試）";
+          btn.className = "btn btn-sm btn-soft";
+          showNotice(`⚠️ ${err.message || "AI 模型載入失敗，可先按「模擬 1號位坐人」示範。"}`, true);
         }
       } else {
         isAiAutoEnabled = false;
         stopAILoop();
-        btn.textContent = "🤖 AI 自動認人：已關閉（防誤報）";
+        btn.textContent = "🤖 AI 自動認人：已關閉（點擊開啟）";
         btn.className = "btn btn-sm btn-soft";
         if (mediaStream) {
           badge.textContent = "🟢 鏡頭監察中";
@@ -473,8 +491,7 @@
         videoEl.srcObject = mediaStream;
         await videoEl.play();
 
-        if (isAiAutoEnabled) {
-          await ensureCocoModel();
+        if (isAiAutoEnabled && cocoModel) {
           badge.textContent = "🟢 AI 自動認人中";
           tag.textContent = `${useFrontCam ? "前置鏡頭" : "後置鏡頭"}｜AI 自動認人開啟中`;
           startAIPersonDetection(videoEl);
@@ -535,7 +552,8 @@
 
         try {
           const predictions = await cocoModel.detect(videoEl);
-          const humans = predictions.filter(p => p.class === "person" && p.score >= 0.78 && (p.bbox[3] / canvas.height) >= 0.28);
+          // 嚴格條件：真人信心度 >= 72% 且高度佔畫面 >= 22%（過濾空凳與遠處路人）
+          const humans = predictions.filter(p => p.class === "person" && p.score >= 0.72 && (p.bbox[3] / canvas.height) >= 0.22);
           const detectedInZone = [false, false, false];
 
           humans.forEach(h => {
@@ -567,7 +585,7 @@
             if (detectedInZone[seatIdx]) {
               zoneHitCounts[seatIdx]++;
               zoneMissCounts[seatIdx] = 0;
-              if (zoneHitCounts[seatIdx] >= 3 && !aiDetectedSeats[seatIdx]) {
+              if (zoneHitCounts[seatIdx] >= 2 && !aiDetectedSeats[seatIdx]) {
                 aiDetectedSeats[seatIdx] = true;
                 needRender = true;
                 const b = bookingForSeat(seatIdx);
@@ -601,7 +619,7 @@
           }
           if (needRender) renderAll();
         } catch (_) {}
-      }, 800);
+      }, 750);
     }
 
     window.addEventListener("storage", (e) => {
