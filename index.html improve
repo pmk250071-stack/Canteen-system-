@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>🍽️ 飯堂六人枱座位管理系統（高精準 AI 真人識別版）</title>
+  <title>🍽️ 飯堂六人枱座位管理系統（零誤報穩陣版）</title>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
   <style>
@@ -64,18 +64,17 @@
     .action-row { display: flex; gap: 8px; }
     .action-row .btn { flex: 1; }
 
-    .video-box { position: relative; width: 100%; height: 245px; background: #1c1c1e; border-radius: 12px; overflow: hidden; display: none; }
+    .video-box { position: relative; width: 100%; height: 240px; background: #1c1c1e; border-radius: 12px; overflow: hidden; display: none; }
     .video-box.active { display: block; }
     video { width: 100%; height: 100%; object-fit: cover; display: block; background: #1c1c1e; }
     canvas#aiOverlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
     .zone-guides { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); pointer-events: none; }
-    .zone-col { border-right: 1px dashed rgba(255,255,255,0.45); display: flex; justify-content: center; align-items: flex-start; padding-top: 34px; }
+    .zone-col { border-right: 1px dashed rgba(255,255,255,0.4); display: flex; justify-content: center; align-items: flex-start; padding-top: 34px; }
     .zone-col:last-child { border-right: none; }
     .zone-label { background: rgba(0,0,0,0.55); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 999px; }
     .video-top-tag { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,0.72); color: #fff; font-size: 11px; padding: 4px 9px; border-radius: 6px; font-weight: 600; z-index: 2; }
     .video-bar { position: absolute; bottom: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; z-index: 2; }
-    .slider-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; background: #f7f8fa; padding: 8px 12px; border-radius: 10px; }
-    .slider-row input[type="range"] { flex: 1; accent-color: var(--blue); }
+    .cam-controls-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 
     .pin-dots { display: flex; justify-content: center; gap: 14px; margin: 12px 0; }
     .dot { width: 14px; height: 14px; border-radius: 50%; background: #d1d1d6; }
@@ -98,7 +97,7 @@
       <h1 id="secretTitle">🍽️ 飯堂六人枱座位管理系統</h1>
       <div class="pills">
         <button class="pill" id="soundPill" onclick="testAudioManually()">🔊 點擊開啟／測試聲音</button>
-        <span class="pill">🤖 高精準 AI 真人識別</span>
+        <span class="pill">📷 實時鏡頭（零誤報版）</span>
         <span class="pill">🛡️ 超時 3 分鐘自動取消</span>
       </div>
     </div>
@@ -108,10 +107,10 @@
       <button class="btn btn-sm btn-soft" onclick="hideNotice()">關閉</button>
     </div>
 
-    <!-- AI 實時鏡頭真人識別卡 -->
+    <!-- 餐枱鏡頭監察卡 -->
     <div class="card">
       <div class="card-hd">
-        <h2 class="card-title">📷 AI 鏡頭真人識別（過濾空凳雜物・不錄影）</h2>
+        <h2 class="card-title">📷 餐枱實時鏡頭監察（不錄影）</h2>
         <span class="badge badge-seated" id="camBadge">待機中</span>
       </div>
 
@@ -123,7 +122,7 @@
           <div class="zone-col"><span class="zone-label">中區 → 2號位</span></div>
           <div class="zone-col"><span class="zone-label">右區 → 3號位</span></div>
         </div>
-        <span class="video-top-tag" id="camLensTag">正在啟動鏡頭與 AI 模型...</span>
+        <span class="video-top-tag" id="camLensTag">實時監察中（防誤報模式）</span>
         <div class="video-bar">
           <button class="btn btn-sm btn-orange" onclick="simulateSingleSeatAI(0)">🧪 模擬 1號位坐人</button>
           <div style="display:flex; gap:6px;">
@@ -134,18 +133,14 @@
       </div>
 
       <div id="camStartRow" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <span class="muted">已升級 MobileNetV2 完整模型＋人體比例過濾，只認近距離坐低嘅真人</span>
-        <div style="display:flex; gap:6px;">
-          <button class="btn btn-sm btn-orange" onclick="simulateSingleSeatAI(0)">🧪 模擬 1號位坐人</button>
-          <button class="btn btn-sm btn-blue" onclick="startCamera()">開啟 AI 鏡頭</button>
-        </div>
+        <span class="muted">開啟鏡頭只作實時監察，唔會對住空枱亂響；可用按鈕開關 AI 感應或模擬入座</span>
+        <button class="btn btn-sm btn-blue" onclick="startCamera()">開啟實時鏡頭</button>
       </div>
 
-      <!-- 靈敏度微調滑桿 -->
-      <div class="slider-row">
-        <span class="muted" style="font-weight:700; color:var(--text); white-space:nowrap;">🎯 識別嚴格度：<span id="confLabel">75%</span></span>
-        <input type="range" id="confSlider" min="60" max="90" step="5" value="75" oninput="updateConfThreshold(this.value)" />
-        <span class="muted" style="white-space:nowrap;">愈高愈防誤判</span>
+      <div class="cam-controls-bar">
+        <button class="btn btn-sm btn-soft" id="aiToggleBtn" onclick="toggleAiAutoDetect()">🤖 AI 自動認人：已關閉（防誤報）</button>
+        <button class="btn btn-sm btn-orange" onclick="simulateSingleSeatAI(0)">🧪 模擬 1號位坐人</button>
+        <button class="btn btn-sm btn-soft" onclick="clearAllCamSeats()">🔄 清除鏡頭佔用</button>
       </div>
     </div>
 
@@ -278,25 +273,20 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "canteen_ai_seat_v4";
-    const PIN_KEY = "canteen_ai_pin_v4";
-    const HISTORY_KEY = "canteen_ai_hist_v4";
+    const STORAGE_KEY = "canteen_stable_v5";
+    const PIN_KEY = "canteen_stable_pin_v5";
+    const HISTORY_KEY = "canteen_stable_hist_v5";
 
     let bookings = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     let historyLogs = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
     let adminPin = localStorage.getItem(PIN_KEY) || "1234";
 
     let aiDetectedSeats = [false, false, false, false, false, false];
-    let minHumanConfidence = 0.75; // 預設 75% 嚴格度，防止空凳誤判
+    let isAiAutoEnabled = false; // 預設關閉自動感應，防止對住空枱誤報
 
     let pickedSeats = [], requestedMinutes = 25, justSubmittedName = "";
     let isAdminMode = false, isAdminUnlocked = false, isChangingPin = false, pinBuffer = "";
     let tapCount = 0, lastTapTime = 0;
-
-    function updateConfThreshold(val) {
-      minHumanConfidence = parseInt(val, 10) / 100;
-      document.getElementById("confLabel").textContent = `${val}%`;
-    }
 
     // ==========================================
     // 1. 提示音（Web Audio）＋ 粵語語音播報
@@ -377,7 +367,7 @@
         } else {
           renderAll();
           notifySeatedAlert(
-            `🔔 AI 偵測：${seatIdx + 1}號位有真人坐低（其餘 5 個位仍空置）！`,
+            `🔔 鏡頭提醒：${seatIdx + 1}號位有真人坐低（其餘 5 個位仍空置）！`,
             `請注意，${seatIdx + 1}號位已經有人坐啦！`,
             true
           );
@@ -388,8 +378,17 @@
       }
     }
 
+    function clearAllCamSeats() {
+      aiDetectedSeats = [false, false, false, false, false, false];
+      zoneHitCounts = [0, 0, 0];
+      zoneMissCounts = [0, 0, 0];
+      hideNotice();
+      renderAll();
+      showNotice("🔄 已清除所有鏡頭佔用標記，全枱回復空置狀態。", false);
+    }
+
     // ==========================================
-    // 2. 高精準 AI 真人識別（完整 MobileNetV2 ＋ 尺寸比例過濾 ＋ 3 次確認）
+    // 2. 實時鏡頭與可開關 AI 識別引擎
     // ==========================================
     let mediaStream = null;
     let useFrontCam = true;
@@ -401,10 +400,40 @@
     async function ensureCocoModel() {
       if (cocoModel) return cocoModel;
       if (typeof cocoSsd !== "undefined") {
-        // 使用完整版 mobilenet_v2，大幅減少空凳／枱角誤判
         cocoModel = await cocoSsd.load({ base: "mobilenet_v2" });
       }
       return cocoModel;
+    }
+
+    async function toggleAiAutoDetect() {
+      unlockAudioSilently();
+      const btn = document.getElementById("aiToggleBtn");
+      const tag = document.getElementById("camLensTag");
+      const badge = document.getElementById("camBadge");
+
+      if (!isAiAutoEnabled) {
+        isAiAutoEnabled = true;
+        btn.textContent = "⏳ 載入 AI 模型中...";
+        btn.className = "btn btn-sm btn-orange";
+        if (!mediaStream) await startCamera();
+        await ensureCocoModel();
+        btn.textContent = "🤖 AI 自動認人：已開啟（點擊關閉）";
+        btn.className = "btn btn-sm btn-green";
+        if (mediaStream) {
+          badge.textContent = "🟢 AI 自動認人中";
+          tag.textContent = `${useFrontCam ? "前置鏡頭" : "後置鏡頭"}｜AI 自動認人開啟中`;
+          startAIPersonDetection(document.getElementById("tableVideo"));
+        }
+      } else {
+        isAiAutoEnabled = false;
+        stopAILoop();
+        btn.textContent = "🤖 AI 自動認人：已關閉（防誤報）";
+        btn.className = "btn btn-sm btn-soft";
+        if (mediaStream) {
+          badge.textContent = "🟢 鏡頭監察中";
+          tag.textContent = `${useFrontCam ? "前置鏡頭" : "後置鏡頭"}｜純監察模式（零誤報）`;
+        }
+      }
     }
 
     async function startCamera() {
@@ -450,14 +479,15 @@
         videoEl.srcObject = mediaStream;
         await videoEl.play();
 
-        tag.textContent = `${useFrontCam ? "前置鏡頭" : "後置鏡頭"}｜載入高精準 AI 模型中...`;
-        badge.textContent = "載入模型中";
-
-        await ensureCocoModel();
-
-        badge.textContent = "🟢 AI 精準監察中";
-        tag.textContent = `${useFrontCam ? "前置鏡頭" : "後置鏡頭"}｜左=1號、中=2號、右=3號（過濾空凳雜物）`;
-        startAIPersonDetection(videoEl);
+        if (isAiAutoEnabled) {
+          await ensureCocoModel();
+          badge.textContent = "🟢 AI 自動認人中";
+          tag.textContent = `${useFrontCam ? "前置鏡頭" : "後置鏡頭"}｜AI 自動認人開啟中`;
+          startAIPersonDetection(videoEl);
+        } else {
+          badge.textContent = "🟢 鏡頭監察中";
+          tag.textContent = `${useFrontCam ? "前置鏡頭" : "後置鏡頭"}｜純監察模式（零誤報）`;
+        }
       } catch (err) {
         videoBox.classList.remove("active");
         document.getElementById("camStartRow").style.display = "flex";
@@ -503,7 +533,7 @@
       const ctx = canvas.getContext("2d");
 
       aiLoopTimer = setInterval(async () => {
-        if (!mediaStream || videoEl.readyState < 2 || videoEl.videoWidth === 0 || !cocoModel) return;
+        if (!isAiAutoEnabled || !mediaStream || videoEl.readyState < 2 || videoEl.videoWidth === 0 || !cocoModel) return;
 
         canvas.width = videoEl.videoWidth;
         canvas.height = videoEl.videoHeight;
@@ -511,74 +541,47 @@
 
         try {
           const predictions = await cocoModel.detect(videoEl);
-          const personCandidates = predictions.filter(p => p.class === "person" && p.score >= 0.45);
+          const humans = predictions.filter(p => p.class === "person" && p.score >= 0.78 && (p.bbox[3] / canvas.height) >= 0.28);
           const detectedInZone = [false, false, false];
 
-          personCandidates.forEach(h => {
+          humans.forEach(h => {
             let [x, y, w, height] = h.bbox;
             if (useFrontCam) x = canvas.width - (x + w);
 
-            const heightRatio = height / canvas.height;
-            const areaRatio = (w * height) / (canvas.width * canvas.height);
-            // 雙重過濾：信心度達標 ＋ 人物高度佔畫面 25% 以上 ＋ 面積佔 4% 以上
-            const isValidSeatedHuman = h.score >= minHumanConfidence && heightRatio >= 0.25 && areaRatio >= 0.04;
+            const centerXRatio = (x + w / 2) / canvas.width;
+            let zoneIdx = 1;
+            if (centerXRatio < 0.34) zoneIdx = 0;
+            else if (centerXRatio > 0.66) zoneIdx = 2;
 
-            if (isValidSeatedHuman) {
-              const centerXRatio = (x + w / 2) / canvas.width;
-              let zoneIdx = 1;
-              if (centerXRatio < 0.34) zoneIdx = 0;
-              else if (centerXRatio > 0.66) zoneIdx = 2;
+            detectedInZone[zoneIdx] = true;
 
-              detectedInZone[zoneIdx] = true;
+            ctx.strokeStyle = "#28a745";
+            ctx.lineWidth = Math.max(3, canvas.width / 150);
+            ctx.strokeRect(x, y, w, height);
 
-              // 綠色實線框：確認真人
-              ctx.setLineDash([]);
-              ctx.strokeStyle = "#28a745";
-              ctx.lineWidth = Math.max(3, canvas.width / 150);
-              ctx.strokeRect(x, y, w, height);
-
-              const label = `真人 ${Math.round(h.score * 100)}% → ${zoneIdx + 1}號位`;
-              ctx.font = `bold ${Math.max(14, canvas.width / 35)}px sans-serif`;
-              const textW = ctx.measureText(label).width;
-              ctx.fillStyle = "rgba(40, 167, 69, 0.9)";
-              ctx.fillRect(x, Math.max(0, y - 26), textW + 12, 24);
-              ctx.fillStyle = "#ffffff";
-              ctx.fillText(label, x + 6, Math.max(17, y - 8));
-            } else {
-              // 灰色虛線框：低信心度或太細物件（例如空凳背），直接忽略不觸發
-              ctx.setLineDash([6, 4]);
-              ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-              ctx.lineWidth = 2;
-              ctx.strokeRect(x, y, w, height);
-
-              const ignoreLabel = `忽略 (${Math.round(h.score * 100)}%)`;
-              ctx.font = `${Math.max(12, canvas.width / 42)}px sans-serif`;
-              ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
-              ctx.fillRect(x, Math.max(0, y - 20), ctx.measureText(ignoreLabel).width + 8, 18);
-              ctx.fillStyle = "#d1d5db";
-              ctx.fillText(ignoreLabel, x + 4, Math.max(13, y - 6));
-              ctx.setLineDash([]);
-            }
+            const label = `真人 ${Math.round(h.score * 100)}% → ${zoneIdx + 1}號位`;
+            ctx.font = `bold ${Math.max(14, canvas.width / 35)}px sans-serif`;
+            const textW = ctx.measureText(label).width;
+            ctx.fillStyle = "rgba(40, 167, 69, 0.9)";
+            ctx.fillRect(x, Math.max(0, y - 26), textW + 12, 24);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(label, x + 6, Math.max(17, y - 8));
           });
 
           let needRender = false;
-
           for (let seatIdx = 0; seatIdx < 3; seatIdx++) {
             if (detectedInZone[seatIdx]) {
               zoneHitCounts[seatIdx]++;
               zoneMissCounts[seatIdx] = 0;
-
-              // 連續 3 次（約 2.4 秒）確認真人坐定先觸發，防止一瞬誤判
               if (zoneHitCounts[seatIdx] >= 3 && !aiDetectedSeats[seatIdx]) {
                 aiDetectedSeats[seatIdx] = true;
                 needRender = true;
-
-                const existingBooking = bookingForSeat(seatIdx);
-                if (existingBooking) {
-                  existingBooking.status = "seated";
+                const b = bookingForSeat(seatIdx);
+                if (b) {
+                  b.status = "seated";
                   saveState();
                   notifySeatedAlert(
-                    `🔔 提醒：${seatIdx + 1}號位已有預約（${existingBooking.applicant}），現偵測到有人坐低！`,
+                    `🔔 提醒：${seatIdx + 1}號位已有預約（${b.applicant}），現偵測到有人坐低！`,
                     `請注意，${seatIdx + 1}號位已經有人預約同坐低啦！`,
                     true
                   );
@@ -602,7 +605,6 @@
               }
             }
           }
-
           if (needRender) renderAll();
         } catch (_) {}
       }, 800);
@@ -871,7 +873,7 @@
           if (b && aiHasPerson) {
             const shortName = b.applicant.replace(" 班 ", "");
             btn.classList.add("occupied");
-            sub = `已有人坐(AI確認)・${shortName}`;
+            sub = `已有人坐(鏡頭確認)・${shortName}`;
           } else if (b) {
             const shortName = b.applicant.replace(" 班 ", "");
             if (b.status === "seated") {
@@ -883,7 +885,7 @@
             }
           } else if (aiHasPerson) {
             btn.classList.add("occupied");
-            sub = "AI 偵測：真人已坐低";
+            sub = "鏡頭確認：已有人坐";
           } else if (isPicked) {
             btn.classList.add("picked");
             sub = "已揀選 ✓";
@@ -909,7 +911,7 @@
                 );
               } else if (aiHasPerson) {
                 notifySeatedAlert(
-                  `⚠️ 提醒：鏡頭偵測到座位 ${idx + 1} 已經有真人坐低！請揀其他空位。`,
+                  `⚠️ 提醒：鏡頭確認座位 ${idx + 1} 已經有人坐低！請揀其他空位。`,
                   `請注意，${idx + 1}號位已經有人坐啦，請揀其他空位。`,
                   true
                 );
@@ -1038,4 +1040,3 @@
   </script>
 </body>
 </html>
- ，
