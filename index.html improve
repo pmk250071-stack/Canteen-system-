@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>🍽️ 飯堂六人枱座位管理系統</title>
+  <title>🍽️ 飯堂六人枱座位管理系統（高精準 AI 真人識別版）</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
   <style>
     :root {
       --bg: #f2f4f8; --card: #ffffff; --text: #1c1c1e; --sub: #6e6e73;
@@ -44,13 +46,12 @@
     .table-wrap { display: flex; flex-direction: column; gap: 8px; }
     .seat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .table-center { background: #ffedd5; color: #9a3412; text-align: center; padding: 10px; border-radius: 10px; font-size: 13px; font-weight: 700; }
-    .seat-btn { min-height: 68px; border-radius: 10px; border: none; background: #ebedf0; color: var(--text); padding: 6px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; cursor: pointer; text-align: center; }
+    .seat-btn { min-height: 74px; border-radius: 10px; border: 2px solid transparent; background: #ebedf0; color: var(--text); padding: 6px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; cursor: pointer; text-align: center; }
     .seat-btn .s-num { font-size: 13px; font-weight: 700; }
     .seat-btn .s-sub { font-size: 11px; line-height: 1.25; }
     .seat-btn.picked { background: var(--blue); color: #fff; }
-    .seat-btn.pending { background: #fff0db; color: #c96a00; }
+    .seat-btn.reserved { background: #fff0db; color: #b45309; border-color: #f59e0b; }
     .seat-btn.occupied { background: var(--green); color: #fff; }
-    .seat-btn.reserved { background: #dcebff; color: var(--blue); }
 
     .time-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
     .time-btns button { background: #e5f1ff; color: var(--blue); border: none; border-radius: 8px; padding: 9px; font-weight: 700; font-size: 14px; cursor: pointer; }
@@ -58,18 +59,23 @@
     .booking-item { background: #f7f8fa; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
     .booking-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .badge { padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; }
-    .badge-pending { background: #fff0db; color: #c96a00; }
-    .badge-approved { background: #dcfce7; color: #15803d; }
+    .badge-reserved { background: #fff0db; color: #b45309; }
+    .badge-seated { background: #dcfce7; color: #15803d; }
     .action-row { display: flex; gap: 8px; }
     .action-row .btn { flex: 1; }
 
-    /* 鏡頭預覽區 */
-    .video-box { position: relative; width: 100%; height: 230px; background: #1c1c1e; border-radius: 12px; overflow: hidden; display: none; }
+    .video-box { position: relative; width: 100%; height: 245px; background: #1c1c1e; border-radius: 12px; overflow: hidden; display: none; }
     .video-box.active { display: block; }
     video { width: 100%; height: 100%; object-fit: cover; display: block; background: #1c1c1e; }
-    .guide-frame { position: absolute; top: 18%; left: 22%; right: 22%; bottom: 22%; border: 2px dashed rgba(255,255,255,0.65); border-radius: 12px; pointer-events: none; }
-    .video-top-tag { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,0.68); color: #fff; font-size: 11px; padding: 4px 9px; border-radius: 6px; font-weight: 600; }
-    .video-bar { position: absolute; bottom: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+    canvas#aiOverlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .zone-guides { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, 1fr); pointer-events: none; }
+    .zone-col { border-right: 1px dashed rgba(255,255,255,0.45); display: flex; justify-content: center; align-items: flex-start; padding-top: 34px; }
+    .zone-col:last-child { border-right: none; }
+    .zone-label { background: rgba(0,0,0,0.55); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 999px; }
+    .video-top-tag { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,0.72); color: #fff; font-size: 11px; padding: 4px 9px; border-radius: 6px; font-weight: 600; z-index: 2; }
+    .video-bar { position: absolute; bottom: 8px; left: 8px; right: 8px; display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; z-index: 2; }
+    .slider-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; background: #f7f8fa; padding: 8px 12px; border-radius: 10px; }
+    .slider-row input[type="range"] { flex: 1; accent-color: var(--blue); }
 
     .pin-dots { display: flex; justify-content: center; gap: 14px; margin: 12px 0; }
     .dot { width: 14px; height: 14px; border-radius: 50%; background: #d1d1d6; }
@@ -92,7 +98,7 @@
       <h1 id="secretTitle">🍽️ 飯堂六人枱座位管理系統</h1>
       <div class="pills">
         <button class="pill" id="soundPill" onclick="testAudioManually()">🔊 點擊開啟／測試聲音</button>
-        <span class="pill">📷 鏡頭感應＋語音提醒</span>
+        <span class="pill">🤖 高精準 AI 真人識別</span>
         <span class="pill">🛡️ 超時 3 分鐘自動取消</span>
       </div>
     </div>
@@ -102,22 +108,24 @@
       <button class="btn btn-sm btn-soft" onclick="hideNotice()">關閉</button>
     </div>
 
-    <!-- 餐枱實時鏡頭感應卡 -->
+    <!-- AI 實時鏡頭真人識別卡 -->
     <div class="card">
       <div class="card-hd">
-        <h2 class="card-title">📷 餐枱實時鏡頭感應（不錄影）</h2>
-        <span class="badge badge-approved" id="camBadge">待機中</span>
+        <h2 class="card-title">📷 AI 鏡頭真人識別（過濾空凳雜物・不錄影）</h2>
+        <span class="badge badge-seated" id="camBadge">待機中</span>
       </div>
 
       <div class="video-box" id="videoBox">
         <video id="tableVideo" autoplay playsinline webkit-playsinline muted></video>
-        <div class="guide-frame"></div>
-        <span class="video-top-tag" id="camLensTag">鏡頭啟動中...</span>
+        <canvas id="aiOverlay"></canvas>
+        <div class="zone-guides">
+          <div class="zone-col"><span class="zone-label">左區 → 1號位</span></div>
+          <div class="zone-col"><span class="zone-label">中區 → 2號位</span></div>
+          <div class="zone-col"><span class="zone-label">右區 → 3號位</span></div>
+        </div>
+        <span class="video-top-tag" id="camLensTag">正在啟動鏡頭與 AI 模型...</span>
         <div class="video-bar">
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button class="btn btn-sm btn-soft" onclick="recalibrateEmptySeat()">📸 重設空位基準</button>
-            <button class="btn btn-sm btn-orange" onclick="manualSitDemo()">🧪 模擬有人坐低</button>
-          </div>
+          <button class="btn btn-sm btn-orange" onclick="simulateSingleSeatAI(0)">🧪 模擬 1號位坐人</button>
           <div style="display:flex; gap:6px;">
             <button class="btn btn-sm btn-blue" onclick="switchCamera()">🔄 切換鏡頭</button>
             <button class="btn btn-sm btn-red" onclick="stopCamera()">關閉</button>
@@ -126,11 +134,18 @@
       </div>
 
       <div id="camStartRow" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <span class="muted">開啟鏡頭對準座位（畫面安定 3 秒後開始感應；有人坐低會提醒一次）</span>
+        <span class="muted">已升級 MobileNetV2 完整模型＋人體比例過濾，只認近距離坐低嘅真人</span>
         <div style="display:flex; gap:6px;">
-          <button class="btn btn-sm btn-orange" onclick="manualSitDemo()">🧪 測試提醒</button>
-          <button class="btn btn-sm btn-blue" onclick="startCamera()">開啟鏡頭</button>
+          <button class="btn btn-sm btn-orange" onclick="simulateSingleSeatAI(0)">🧪 模擬 1號位坐人</button>
+          <button class="btn btn-sm btn-blue" onclick="startCamera()">開啟 AI 鏡頭</button>
         </div>
+      </div>
+
+      <!-- 靈敏度微調滑桿 -->
+      <div class="slider-row">
+        <span class="muted" style="font-weight:700; color:var(--text); white-space:nowrap;">🎯 識別嚴格度：<span id="confLabel">75%</span></span>
+        <input type="range" id="confSlider" min="60" max="90" step="5" value="75" oninput="updateConfThreshold(this.value)" />
+        <span class="muted" style="white-space:nowrap;">愈高愈防誤判</span>
       </div>
     </div>
 
@@ -138,8 +153,8 @@
     <div id="userView" style="display:flex; flex-direction:column; gap:14px;">
       <div class="multi-bar">
         <div>
-          <div style="font-size:14px; font-weight:700; color:var(--blue);">👥 一機多人輪流登記模式</div>
-          <div class="muted" id="multiSummary">已登記 0 組 ｜ 剩餘空位：6 個</div>
+          <div style="font-size:14px; font-weight:700; color:var(--blue);">👥 買飯手機訂位 ＋ 一機多人輪流登記</div>
+          <div class="muted" id="multiSummary">已佔用 0/6 位 ｜ 尚餘空位：6 個</div>
         </div>
         <button class="btn btn-sm btn-blue" id="nextUserBtn" onclick="prepareNextUser()">➕ 幫下一位同學登記</button>
       </div>
@@ -150,7 +165,7 @@
       </div>
 
       <div class="card" id="step1Card">
-        <div class="card-hd"><h2 class="card-title">🎓 步驟 1：選擇目前登記同學（班別／學號）</h2></div>
+        <div class="card-hd"><h2 class="card-title">🎓 步驟 1：選擇登記同學（出去買飯前先留位）</h2></div>
         <div class="picker-row">
           <select id="formSelect">
             <option>中一</option><option selected>中二</option><option>中三</option>
@@ -166,7 +181,7 @@
 
       <div class="card">
         <div class="card-hd">
-          <h2 class="card-title">🪑 步驟 2：點選尚餘空置座位（點選已佔用座位會發聲提醒）</h2>
+          <h2 class="card-title">🪑 步驟 2：點選尚餘空置座位（橙／綠色代表已有人留位或坐低）</h2>
           <span style="font-size:12px; font-weight:700; color:var(--blue);" id="pickedCount">本次已選 0 位</span>
         </div>
         <div class="table-wrap" id="userTableDiagram"></div>
@@ -183,12 +198,12 @@
           <button onclick="adjustMinutes(1)">+1分</button>
           <button onclick="adjustMinutes(5)">+5分</button>
         </div>
-        <p class="muted" style="margin:6px 0 12px;">💡 用餐時間結束後若超過 3 分鐘仍未按取消，系統將自動觸發 Kill Switch 強制釋放座位。</p>
+        <p class="muted" style="margin:6px 0 12px;">💡 提交後即刻幫你鎖定留位（買飯期間亦受保護，其他人唔可以霸佔）；用餐超時 3 分鐘未取消將自動釋放。</p>
         <button class="btn btn-green btn-block" id="submitBtn" onclick="submitBooking()" disabled>請先喺步驟 2 點選空置座位</button>
       </div>
 
       <div class="card">
-        <div class="card-hd"><h2 class="card-title" id="userListTitle">📋 已登記組別清單（共 0 組）</h2></div>
+        <div class="card-hd"><h2 class="card-title" id="userListTitle">📋 已預約／入座組別清單（共 0 組）</h2></div>
         <div id="userBookingList"></div>
       </div>
 
@@ -201,7 +216,7 @@
       </div>
     </div>
 
-    <!-- 隱蔽管理員介面 -->
+    <!-- 隱蔽管理員介面（連按標題 5 下開啟） -->
     <div id="adminView" style="display:none; flex-direction:column; gap:14px;">
       <div class="card" id="pinCard" style="text-align:center;">
         <h2 class="card-title" id="pinTitle">🔒 管理員身份驗證</h2>
@@ -225,15 +240,15 @@
 
         <div class="card">
           <div class="card-hd">
-            <h2 class="card-title">🗺️ 餐枱實時總覽圖</h2>
-            <span style="font-size:13px; font-weight:700; color:var(--green);" id="adminOccText">已入座 0/6 人</span>
+            <h2 class="card-title">🗺️ 餐枱 6 座位實時總覽圖</h2>
+            <span style="font-size:13px; font-weight:700; color:var(--green);" id="adminOccText">已佔用 0/6 位</span>
           </div>
           <div class="table-wrap" id="adminTableDiagram"></div>
         </div>
 
         <div class="card">
           <div class="card-hd">
-            <h2 class="card-title">🛡️ 多組申請審批清單</h2>
+            <h2 class="card-title">🛡️ 預約與入座管理清單</h2>
             <button class="btn btn-sm btn-red" id="clearAllBtn" onclick="askClearAll()" style="display:none;">清空全部</button>
           </div>
           <div id="adminBookingList"></div>
@@ -263,17 +278,25 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "canteen_web_fixed_v2";
-    const PIN_KEY = "canteen_web_fixed_pin_v2";
-    const HISTORY_KEY = "canteen_web_fixed_hist_v2";
+    const STORAGE_KEY = "canteen_ai_seat_v4";
+    const PIN_KEY = "canteen_ai_pin_v4";
+    const HISTORY_KEY = "canteen_ai_hist_v4";
 
     let bookings = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     let historyLogs = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
     let adminPin = localStorage.getItem(PIN_KEY) || "1234";
 
+    let aiDetectedSeats = [false, false, false, false, false, false];
+    let minHumanConfidence = 0.75; // 預設 75% 嚴格度，防止空凳誤判
+
     let pickedSeats = [], requestedMinutes = 25, justSubmittedName = "";
     let isAdminMode = false, isAdminUnlocked = false, isChangingPin = false, pinBuffer = "";
     let tapCount = 0, lastTapTime = 0;
+
+    function updateConfThreshold(val) {
+      minHumanConfidence = parseInt(val, 10) / 100;
+      document.getElementById("confLabel").textContent = `${val}%`;
+    }
 
     // ==========================================
     // 1. 提示音（Web Audio）＋ 粵語語音播報
@@ -286,9 +309,7 @@
           const AC = window.AudioContext || window.webkitAudioContext;
           if (AC) audioCtx = new AC();
         }
-        if (audioCtx && audioCtx.state === "suspended") {
-          audioCtx.resume();
-        }
+        if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
         const pill = document.getElementById("soundPill");
         pill.textContent = "🔊 聲音提醒：已就緒";
         pill.classList.add("sound-on");
@@ -300,20 +321,15 @@
         unlockAudioSilently();
         if (!audioCtx) return;
         const now = audioCtx.currentTime;
-
-        const osc1 = audioCtx.createOscillator();
-        const gain1 = audioCtx.createGain();
-        osc1.type = "sine";
-        osc1.frequency.setValueAtTime(880, now);
+        const osc1 = audioCtx.createOscillator(), gain1 = audioCtx.createGain();
+        osc1.type = "sine"; osc1.frequency.setValueAtTime(880, now);
         gain1.gain.setValueAtTime(0.25, now);
         gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
         osc1.connect(gain1); gain1.connect(audioCtx.destination);
         osc1.start(now); osc1.stop(now + 0.32);
 
-        const osc2 = audioCtx.createOscillator();
-        const gain2 = audioCtx.createGain();
-        osc2.type = "sine";
-        osc2.frequency.setValueAtTime(1174.66, now + 0.15);
+        const osc2 = audioCtx.createOscillator(), gain2 = audioCtx.createGain();
+        osc2.type = "sine"; osc2.frequency.setValueAtTime(1174.66, now + 0.15);
         gain2.gain.setValueAtTime(0.28, now + 0.15);
         gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
         osc2.connect(gain2); gain2.connect(audioCtx.destination);
@@ -345,26 +361,51 @@
       speakReminder(speechMsg);
     }
 
-    function manualSitDemo() {
+    function simulateSingleSeatAI(seatIdx) {
       unlockAudioSilently();
-      notifySeatedAlert(
-        "🔔 提醒：偵測到有人坐低！此座位已有人入座。",
-        "請注意，呢個座位已經有人坐啦！",
-        true
-      );
+      aiDetectedSeats[seatIdx] = !aiDetectedSeats[seatIdx];
+      if (aiDetectedSeats[seatIdx]) {
+        const b = bookingForSeat(seatIdx);
+        if (b) {
+          b.status = "seated";
+          saveState();
+          notifySeatedAlert(
+            `🔔 提醒：${seatIdx + 1}號位已有預約（${b.applicant}），現偵測到有人坐低！`,
+            `請注意，${seatIdx + 1}號位已經有人預約同坐低啦！`,
+            true
+          );
+        } else {
+          renderAll();
+          notifySeatedAlert(
+            `🔔 AI 偵測：${seatIdx + 1}號位有真人坐低（其餘 5 個位仍空置）！`,
+            `請注意，${seatIdx + 1}號位已經有人坐啦！`,
+            true
+          );
+        }
+      } else {
+        renderAll();
+        showNotice(`✅ ${seatIdx + 1}號位人員已離開，座位回復空置。`, false);
+      }
     }
 
     // ==========================================
-    // 2. 修正版相機開啟、前後鏡切換、穩定對焦＋單次入座感應
+    // 2. 高精準 AI 真人識別（完整 MobileNetV2 ＋ 尺寸比例過濾 ＋ 3 次確認）
     // ==========================================
     let mediaStream = null;
     let useFrontCam = true;
-    let detectTimer = null;
-    let baselineFrame = null;      // 空位基準畫面
-    let warmupTicks = 0;           // 開鏡／轉鏡穩定倒數（防止未影清楚就亂報）
-    let consecutiveSitHits = 0;    // 連續偵測有人坐低次數
-    let consecutiveEmptyHits = 0;  // 連續偵測空位次數
-    let isPersonCurrentlySeated = false; // 狀態鎖定：確保同一個人坐低只提醒一次
+    let cocoModel = null;
+    let aiLoopTimer = null;
+    let zoneHitCounts = [0, 0, 0];
+    let zoneMissCounts = [0, 0, 0];
+
+    async function ensureCocoModel() {
+      if (cocoModel) return cocoModel;
+      if (typeof cocoSsd !== "undefined") {
+        // 使用完整版 mobilenet_v2，大幅減少空凳／枱角誤判
+        cocoModel = await cocoSsd.load({ base: "mobilenet_v2" });
+      }
+      return cocoModel;
+    }
 
     async function startCamera() {
       unlockAudioSilently();
@@ -373,61 +414,60 @@
       const badge = document.getElementById("camBadge");
       const tag = document.getElementById("camLensTag");
 
-      // 1. 先停掉舊串流並清空
-      stopDetectionLoop();
+      stopAILoop();
       if (mediaStream) {
         mediaStream.getTracks().forEach(t => t.stop());
         mediaStream = null;
       }
       videoEl.srcObject = null;
 
-      // 2. 先顯示預覽容器（防止 Safari 喺隱藏容器下 render 出黑畫面）
       videoBox.classList.add("active");
       document.getElementById("camStartRow").style.display = "none";
       badge.textContent = "啟動中...";
       tag.textContent = "正在開啟鏡頭...";
 
-      // 等待 150ms 確保舊鏡頭硬件已釋放
       await new Promise(r => setTimeout(r, 150));
 
       try {
-        const preferredFacing = useFrontCam ? "user" : "environment";
+        const preferred = useFrontCam ? "user" : "environment";
         try {
           mediaStream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { exact: preferredFacing } },
+            video: { facingMode: { exact: preferred } },
             audio: false
           });
         } catch (_) {
-          // 若裝置只有單一鏡頭（例如桌面電腦），自動退回預設可用鏡頭
           mediaStream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: preferredFacing },
+            video: { facingMode: preferred },
             audio: false
           });
         }
 
-        // 3. 設定 Safari 必備屬性並強制 play()
         videoEl.muted = true;
         videoEl.playsInline = true;
         videoEl.setAttribute("playsinline", "true");
         videoEl.setAttribute("webkit-playsinline", "true");
         videoEl.style.transform = useFrontCam ? "scaleX(-1)" : "scaleX(1)";
         videoEl.srcObject = mediaStream;
-
         await videoEl.play();
 
-        badge.textContent = "⏳ 對焦穩定中";
-        tag.textContent = `${useFrontCam ? "前置鏡頭" : "後置鏡頭"}｜等待畫面穩定 (3秒)...`;
-        startSmartSeatDetection(videoEl);
+        tag.textContent = `${useFrontCam ? "前置鏡頭" : "後置鏡頭"}｜載入高精準 AI 模型中...`;
+        badge.textContent = "載入模型中";
+
+        await ensureCocoModel();
+
+        badge.textContent = "🟢 AI 精準監察中";
+        tag.textContent = `${useFrontCam ? "前置鏡頭" : "後置鏡頭"}｜左=1號、中=2號、右=3號（過濾空凳雜物）`;
+        startAIPersonDetection(videoEl);
       } catch (err) {
         videoBox.classList.remove("active");
         document.getElementById("camStartRow").style.display = "flex";
         badge.textContent = "❌ 無法開啟";
-        showNotice("⚠️ 無法開啟鏡頭，請確認 Safari 已允許相機權限。", true);
+        showNotice("⚠️ 無法開啟鏡頭，請確認瀏覽器已允許相機權限。", true);
       }
     }
 
     function stopCamera() {
-      stopDetectionLoop();
+      stopAILoop();
       if (mediaStream) {
         mediaStream.getTracks().forEach(t => t.stop());
         mediaStream = null;
@@ -444,117 +484,132 @@
       startCamera();
     }
 
-    function stopDetectionLoop() {
-      if (detectTimer) {
-        clearInterval(detectTimer);
-        detectTimer = null;
+    function stopAILoop() {
+      if (aiLoopTimer) {
+        clearInterval(aiLoopTimer);
+        aiLoopTimer = null;
       }
-      baselineFrame = null;
-      warmupTicks = 0;
-      consecutiveSitHits = 0;
-      consecutiveEmptyHits = 0;
-      isPersonCurrentlySeated = false;
+      zoneHitCounts = [0, 0, 0];
+      zoneMissCounts = [0, 0, 0];
+      const canvas = document.getElementById("aiOverlay");
+      if (canvas) {
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
     }
 
-    function recalibrateEmptySeat() {
-      baselineFrame = null;
-      warmupTicks = 2;
-      consecutiveSitHits = 0;
-      isPersonCurrentlySeated = false;
-      document.getElementById("camBadge").textContent = "📸 重設空位中";
-      document.getElementById("camLensTag").textContent = "請保持空位 2 秒以記錄基準畫面...";
-    }
+    function startAIPersonDetection(videoEl) {
+      const canvas = document.getElementById("aiOverlay");
+      const ctx = canvas.getContext("2d");
 
-    function startSmartSeatDetection(videoEl) {
-      const canvas = document.createElement("canvas");
-      canvas.width = 64;
-      canvas.height = 48;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      aiLoopTimer = setInterval(async () => {
+        if (!mediaStream || videoEl.readyState < 2 || videoEl.videoWidth === 0 || !cocoModel) return;
 
-      warmupTicks = 4; // 4 * 800ms = 約 3.2 秒，等鏡頭對焦及光暗完全穩定
-      baselineFrame = null;
-      consecutiveSitHits = 0;
-      consecutiveEmptyHits = 0;
-      isPersonCurrentlySeated = false;
+        canvas.width = videoEl.videoWidth;
+        canvas.height = videoEl.videoHeight;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      detectTimer = setInterval(() => {
-        if (!mediaStream || videoEl.readyState < 2 || videoEl.videoWidth === 0) return;
+        try {
+          const predictions = await cocoModel.detect(videoEl);
+          const personCandidates = predictions.filter(p => p.class === "person" && p.score >= 0.45);
+          const detectedInZone = [false, false, false];
 
-        ctx.drawImage(videoEl, 0, 0, 64, 48);
-        const currentData = ctx.getImageData(0, 0, 64, 48).data;
+          personCandidates.forEach(h => {
+            let [x, y, w, height] = h.bbox;
+            if (useFrontCam) x = canvas.width - (x + w);
 
-        const badge = document.getElementById("camBadge");
-        const tag = document.getElementById("camLensTag");
-        const lensName = useFrontCam ? "前置鏡頭" : "後置鏡頭";
+            const heightRatio = height / canvas.height;
+            const areaRatio = (w * height) / (canvas.width * canvas.height);
+            // 雙重過濾：信心度達標 ＋ 人物高度佔畫面 25% 以上 ＋ 面積佔 4% 以上
+            const isValidSeatedHuman = h.score >= minHumanConfidence && heightRatio >= 0.25 && areaRatio >= 0.04;
 
-        // 階段 1：等待鏡頭對焦與光暗穩定（期間不作任何誤報）
-        if (warmupTicks > 0) {
-          warmupTicks--;
-          tag.textContent = `${lensName}｜對焦穩定中 (${Math.ceil(warmupTicks * 0.8)}秒)...`;
-          if (warmupTicks === 0) {
-            baselineFrame = new Uint8ClampedArray(currentData);
-            badge.textContent = "🟢 監察空位中";
-            tag.textContent = `${lensName}｜已鎖定空位基準（有人坐低會提醒一次）`;
-          }
-          return;
-        }
+            if (isValidSeatedHuman) {
+              const centerXRatio = (x + w / 2) / canvas.width;
+              let zoneIdx = 1;
+              if (centerXRatio < 0.34) zoneIdx = 0;
+              else if (centerXRatio > 0.66) zoneIdx = 2;
 
-        if (!baselineFrame) {
-          baselineFrame = new Uint8ClampedArray(currentData);
-          return;
-        }
+              detectedInZone[zoneIdx] = true;
 
-        // 階段 2：只比對畫面中央虛線框區域（x: 16~48, y: 10~38），忽略背景路人
-        let diffPixels = 0;
-        let totalRegionPixels = 0;
-        for (let y = 10; y < 38; y++) {
-          for (let x = 16; x < 48; x++) {
-            const idx = (y * 64 + x) * 4;
-            const diff = Math.abs(currentData[idx] - baselineFrame[idx])
-                       + Math.abs(currentData[idx + 1] - baselineFrame[idx + 1])
-                       + Math.abs(currentData[idx + 2] - baselineFrame[idx + 2]);
-            if (diff > 95) diffPixels++;
-            totalRegionPixels++;
-          }
-        }
+              // 綠色實線框：確認真人
+              ctx.setLineDash([]);
+              ctx.strokeStyle = "#28a745";
+              ctx.lineWidth = Math.max(3, canvas.width / 150);
+              ctx.strokeRect(x, y, w, height);
 
-        const occupancyRatio = diffPixels / totalRegionPixels;
+              const label = `真人 ${Math.round(h.score * 100)}% → ${zoneIdx + 1}號位`;
+              ctx.font = `bold ${Math.max(14, canvas.width / 35)}px sans-serif`;
+              const textW = ctx.measureText(label).width;
+              ctx.fillStyle = "rgba(40, 167, 69, 0.9)";
+              ctx.fillRect(x, Math.max(0, y - 26), textW + 12, 24);
+              ctx.fillStyle = "#ffffff";
+              ctx.fillText(label, x + 6, Math.max(17, y - 8));
+            } else {
+              // 灰色虛線框：低信心度或太細物件（例如空凳背），直接忽略不觸發
+              ctx.setLineDash([6, 4]);
+              ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+              ctx.lineWidth = 2;
+              ctx.strokeRect(x, y, w, height);
 
-        // 超過 32% 中央區域被遮擋，代表有人坐入框內
-        if (occupancyRatio > 0.32) {
-          consecutiveSitHits++;
-          consecutiveEmptyHits = 0;
+              const ignoreLabel = `忽略 (${Math.round(h.score * 100)}%)`;
+              ctx.font = `${Math.max(12, canvas.width / 42)}px sans-serif`;
+              ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+              ctx.fillRect(x, Math.max(0, y - 20), ctx.measureText(ignoreLabel).width + 8, 18);
+              ctx.fillStyle = "#d1d5db";
+              ctx.fillText(ignoreLabel, x + 4, Math.max(13, y - 6));
+              ctx.setLineDash([]);
+            }
+          });
 
-          // 連續 2 次（約 1.6 秒）確認有人坐定，且之前未提醒過 -> 只響一次！
-          if (consecutiveSitHits >= 2 && !isPersonCurrentlySeated) {
-            isPersonCurrentlySeated = true;
-            badge.textContent = "🔔 有人入座中";
-            tag.textContent = `${lensName}｜偵測到有人坐低（已發出一次提醒）`;
-            notifySeatedAlert(
-              "🔔 提醒：鏡頭偵測到有人坐低！此座位已有人入座。",
-              "請注意，呢個座位已經有人坐啦！",
-              true
-            );
-          }
-        } else {
-          // 畫面回復空位狀態
-          consecutiveSitHits = 0;
-          if (isPersonCurrentlySeated) {
-            consecutiveEmptyHits++;
-            // 連續 3 次（約 2.4 秒）確認人已離開，才解除鎖定
-            if (consecutiveEmptyHits >= 3) {
-              isPersonCurrentlySeated = false;
-              consecutiveEmptyHits = 0;
-              badge.textContent = "🟢 監察空位中";
-              tag.textContent = `${lensName}｜座位已空出，待機感應下一位`;
+          let needRender = false;
+
+          for (let seatIdx = 0; seatIdx < 3; seatIdx++) {
+            if (detectedInZone[seatIdx]) {
+              zoneHitCounts[seatIdx]++;
+              zoneMissCounts[seatIdx] = 0;
+
+              // 連續 3 次（約 2.4 秒）確認真人坐定先觸發，防止一瞬誤判
+              if (zoneHitCounts[seatIdx] >= 3 && !aiDetectedSeats[seatIdx]) {
+                aiDetectedSeats[seatIdx] = true;
+                needRender = true;
+
+                const existingBooking = bookingForSeat(seatIdx);
+                if (existingBooking) {
+                  existingBooking.status = "seated";
+                  saveState();
+                  notifySeatedAlert(
+                    `🔔 提醒：${seatIdx + 1}號位已有預約（${existingBooking.applicant}），現偵測到有人坐低！`,
+                    `請注意，${seatIdx + 1}號位已經有人預約同坐低啦！`,
+                    true
+                  );
+                } else {
+                  notifySeatedAlert(
+                    `🔔 AI 識別到真人坐低喺 ${seatIdx + 1}號位（其餘空位仍可登記）！`,
+                    `請注意，${seatIdx + 1}號位已經有人坐啦！`,
+                    true
+                  );
+                }
+              }
+            } else {
+              zoneHitCounts[seatIdx] = 0;
+              if (aiDetectedSeats[seatIdx]) {
+                zoneMissCounts[seatIdx]++;
+                if (zoneMissCounts[seatIdx] >= 3) {
+                  aiDetectedSeats[seatIdx] = false;
+                  zoneMissCounts[seatIdx] = 0;
+                  needRender = true;
+                }
+              }
             }
           }
-        }
+
+          if (needRender) renderAll();
+        } catch (_) {}
       }, 800);
     }
 
     // ==========================================
-    // 3. 預約系統與管理員邏輯
+    // 3. 買飯訂位、6 座位獨立狀態與管理員邏輯
     // ==========================================
     window.addEventListener("storage", (e) => {
       if (e.key === STORAGE_KEY) {
@@ -647,9 +702,26 @@
 
     function formatSeats(seats) { return [...seats].sort((a,b) => a - b).map(s => `${s + 1}號位`).join("、"); }
     function formatTime(sec) { return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`; }
-    function getFreeSeats() { return Math.max(0, 6 - bookings.reduce((a, b) => a + b.seats.length, 0)); }
-    function getOccupiedCount() { return Math.min(6, bookings.filter(b => b.status === "approved").reduce((a, b) => a + b.occupiedSeats.length, 0)); }
-    function bookingForSeat(idx) { return bookings.find(b => b.seats.includes(idx)); }
+
+    function bookingForSeat(idx) {
+      return bookings.find(b => b.seats.includes(idx));
+    }
+
+    function isSeatOccupiedOrReserved(idx) {
+      return bookingForSeat(idx) !== undefined || aiDetectedSeats[idx];
+    }
+
+    function getTakenSeatsCount() {
+      let count = 0;
+      for (let i = 0; i < 6; i++) {
+        if (isSeatOccupiedOrReserved(i)) count++;
+      }
+      return count;
+    }
+
+    function getFreeSeatsCount() {
+      return 6 - getTakenSeatsCount();
+    }
 
     function adjustMinutes(delta) { requestedMinutes = Math.min(25, Math.max(1, requestedMinutes + delta)); renderAll(); }
 
@@ -663,49 +735,38 @@
 
     function submitBooking() {
       if (pickedSeats.length === 0) return;
-      if (pickedSeats.some(s => bookingForSeat(s))) {
-        notifySeatedAlert("⚠️ 部分座位剛被登記，請重新選擇空位！", "部分座位已經有人登記啦，請揀其他空位。", true);
+      if (pickedSeats.some(s => isSeatOccupiedOrReserved(s))) {
+        notifySeatedAlert("⚠️ 部分座位剛剛已經有人坐或預約咗，請重新揀其他空位！", "部分座位已經有人坐啦，請揀其他空位。", true);
         pickedSeats = []; renderAll(); return;
       }
       const applicant = `${document.getElementById("formSelect").value} ${document.getElementById("letterSelect").value} 班 ${String(numSelect.value).padStart(2, "0")} 號`;
+      const seatListText = formatSeats(pickedSeats);
+
       bookings.push({
         id: String(Date.now()) + Math.random().toString(16).slice(2),
-        applicant, seats: [...pickedSeats].sort((a,b) => a - b),
-        occupiedSeats: [], durationMinutes: requestedMinutes,
-        remainingDiningSec: requestedMinutes * 60, overtimeSec: 0, status: "pending"
+        applicant,
+        seats: [...pickedSeats].sort((a,b) => a - b),
+        durationMinutes: requestedMinutes,
+        remainingDiningSec: requestedMinutes * 60,
+        overtimeSec: 0,
+        status: "reserved"
       });
-      justSubmittedName = applicant; pickedSeats = [];
-      showNotice(`✅ 已成功登記 ${applicant}！`);
-      saveState();
-    }
 
-    function approveBooking(id) {
-      const b = bookings.find(x => x.id === id);
-      if (!b) return;
-      b.status = "approved"; b.occupiedSeats = [...b.seats];
-      b.remainingDiningSec = b.durationMinutes * 60; b.overtimeSec = 0;
+      justSubmittedName = `${applicant}（${seatListText}）`;
+      pickedSeats = [];
       notifySeatedAlert(
-        `✅ 已批准 ${b.applicant}（${formatSeats(b.seats)}）入座！`,
-        `批准入座，${formatSeats(b.seats)}已經有人坐。`,
+        `✅ 已為 ${applicant} 留好「${seatListText}」！買飯期間系統會自動提醒其他人此位有人坐。`,
+        `已經幫你留好${seatListText}，你可以放心去買飯啦。`,
         false
       );
       saveState();
     }
 
-    function toggleSeatOccupied(seatIdx) {
-      const b = bookings.find(x => x.status === "approved" && x.seats.includes(seatIdx));
+    function markBookingSeated(id) {
+      const b = bookings.find(x => x.id === id);
       if (!b) return;
-      const pos = b.occupiedSeats.indexOf(seatIdx);
-      if (pos >= 0) {
-        b.occupiedSeats.splice(pos, 1);
-      } else {
-        b.occupiedSeats.push(seatIdx);
-        notifySeatedAlert(
-          `🔔 提醒：${seatIdx + 1}號位已有人坐下！`,
-          `提醒，${seatIdx + 1}號位已經有人坐啦。`,
-          true
-        );
-      }
+      b.status = "seated";
+      showNotice(`✅ ${b.applicant}（${formatSeats(b.seats)}）已買完飯返位入座！`, false);
       saveState();
     }
 
@@ -738,7 +799,8 @@
     function askCancelBooking(id) {
       const b = bookings.find(x => x.id === id);
       if (!b) return;
-      openModal("確認取消預約？", `確定要取消「${b.applicant}（${formatSeats(b.seats)}）」並釋放座位嗎？`, "確定取消並釋放", () => {
+      openModal("確認取消預約？", `確定要取消「${b.applicant}（${formatSeats(b.seats)}）」並釋放該座位嗎？`, "確定取消並釋放", () => {
+        b.seats.forEach(s => { aiDetectedSeats[s] = false; });
         bookings = bookings.filter(x => x.id !== id);
         addHistory(`${b.applicant}（${formatSeats(b.seats)}）已結束／取消`);
         showNotice(`✅ 已取消 ${b.applicant} 並釋放座位。`);
@@ -747,10 +809,11 @@
     }
 
     function askClearAll() {
-      openModal("確認清空全部紀錄？", "此操作會結束所有組別並釋放全枱座位。", "確定清空", () => {
+      openModal("確認清空全部紀錄？", "此操作會清空所有預約與鏡頭狀態並釋放全枱 6 個座位。", "確定清空", () => {
         bookings.forEach(b => addHistory(`${b.applicant}（${formatSeats(b.seats)}）被管理員清空`));
         bookings = [];
-        showNotice("🧹 已清空所有紀錄。");
+        aiDetectedSeats = [false, false, false, false, false, false];
+        showNotice("🧹 已清空所有紀錄並釋放全部座位。");
         saveState();
       });
     }
@@ -759,18 +822,20 @@
       let changed = false;
       const killed = [];
       bookings.forEach(b => {
-        if (b.status === "approved") {
-          if (b.remainingDiningSec > 0) { b.remainingDiningSec -= 1; changed = true; }
-          else {
-            b.overtimeSec += 1; changed = true;
-            if (b.overtimeSec >= 180) killed.push(b.applicant);
-          }
+        if (b.remainingDiningSec > 0) {
+          b.remainingDiningSec -= 1;
+          changed = true;
+        } else {
+          b.overtimeSec += 1;
+          changed = true;
+          if (b.overtimeSec >= 180) killed.push(b.applicant);
         }
       });
       if (killed.length > 0) {
         bookings = bookings.filter(b => {
-          if (b.status === "approved" && b.remainingDiningSec <= 0 && b.overtimeSec >= 180) {
-            addHistory(`${b.applicant} 用餐超時 3 分鐘，Kill Switch 自動取消`);
+          if (b.remainingDiningSec <= 0 && b.overtimeSec >= 180) {
+            b.seats.forEach(s => { aiDetectedSeats[s] = false; });
+            addHistory(`${b.applicant}（${formatSeats(b.seats)}）超時 3 分鐘，Kill Switch 自動取消`);
             return false;
           }
           return true;
@@ -790,32 +855,61 @@
     function renderTableDiagram(containerId, isAdmin) {
       const container = document.getElementById(containerId);
       container.innerHTML = "";
-      const occCount = getOccupiedCount();
+      const takenCount = getTakenSeatsCount();
+
       const buildRow = (indices) => {
         const row = document.createElement("div"); row.className = "seat-row";
         indices.forEach(idx => {
           const b = bookingForSeat(idx);
+          const aiHasPerson = aiDetectedSeats[idx];
           const isPicked = !isAdmin && pickedSeats.includes(idx);
-          const btn = document.createElement("button"); btn.className = "seat-btn";
+
+          const btn = document.createElement("button");
+          btn.className = "seat-btn";
           let sub = isAdmin ? "空置中" : "空置・可點選";
-          if (b) {
+
+          if (b && aiHasPerson) {
             const shortName = b.applicant.replace(" 班 ", "");
-            if (b.status === "pending") { btn.classList.add("pending"); sub = `待批：${shortName}`; }
-            else {
-              const occ = b.occupiedSeats.includes(idx);
-              btn.classList.add(occ ? "occupied" : "reserved");
-              sub = `${occ ? "已有人坐" : "暫離中"}・${shortName}`;
+            btn.classList.add("occupied");
+            sub = `已有人坐(AI確認)・${shortName}`;
+          } else if (b) {
+            const shortName = b.applicant.replace(" 班 ", "");
+            if (b.status === "seated") {
+              btn.classList.add("occupied");
+              sub = `已有人坐・${shortName}`;
+            } else {
+              btn.classList.add("reserved");
+              sub = `已預約留位(買飯中)・${shortName}`;
             }
-          } else if (isPicked) { btn.classList.add("picked"); sub = "已揀選 ✓"; }
+          } else if (aiHasPerson) {
+            btn.classList.add("occupied");
+            sub = "AI 偵測：真人已坐低";
+          } else if (isPicked) {
+            btn.classList.add("picked");
+            sub = "已揀選 ✓";
+          }
+
           btn.innerHTML = `<span class="s-num">座位 ${idx + 1}</span><span class="s-sub">${sub}</span>`;
           btn.onclick = () => {
             unlockAudioSilently();
-            if (isAdmin && b && b.status === "approved") {
-              toggleSeatOccupied(idx);
-            } else if (!isAdmin) {
+            if (isAdmin) {
+              if (b) {
+                b.status = (b.status === "reserved") ? "seated" : "reserved";
+                saveState();
+              } else {
+                aiDetectedSeats[idx] = !aiDetectedSeats[idx];
+                renderAll();
+              }
+            } else {
               if (b) {
                 notifySeatedAlert(
-                  `⚠️ 提醒：座位 ${idx + 1} 已經有人坐／預約咗（${b.applicant}），請揀其他空位！`,
+                  `⚠️ 提醒：座位 ${idx + 1} 已經有人預約留位（${b.applicant}），當有人坐！請揀其他空位。`,
+                  `請注意，${idx + 1}號位已經有人預約咗啦，請揀其他空位。`,
+                  true
+                );
+              } else if (aiHasPerson) {
+                notifySeatedAlert(
+                  `⚠️ 提醒：鏡頭偵測到座位 ${idx + 1} 已經有真人坐低！請揀其他空位。`,
                   `請注意，${idx + 1}號位已經有人坐啦，請揀其他空位。`,
                   true
                 );
@@ -831,9 +925,10 @@
         });
         return row;
       };
+
       container.appendChild(buildRow([0, 1, 2]));
       const center = document.createElement("div"); center.className = "table-center";
-      center.textContent = `🍽️ 飯堂六人共用餐枱（已入座：${occCount} / 6 人）`;
+      center.textContent = `🍽️ 飯堂六人共用餐枱（已佔用：${takenCount} / 6 位 ｜ 尚餘空位：${6 - takenCount} 個）`;
       container.appendChild(center);
       container.appendChild(buildRow([3, 4, 5]));
     }
@@ -842,48 +937,51 @@
       const container = document.getElementById(containerId);
       container.innerHTML = "";
       if (bookings.length === 0) {
-        container.innerHTML = `<p class="muted" style="margin:0;">${isAdmin ? "目前沒有學生申請紀錄。" : "目前未有任何預約紀錄，歡迎點選上方空置座位提交。"}</p>`;
+        container.innerHTML = `<p class="muted" style="margin:0;">${isAdmin ? "目前沒有任何預約紀錄。" : "目前未有任何預約紀錄，歡迎點選上方空置座位留位。"}</p>`;
         return;
       }
       bookings.forEach((b, index) => {
         const item = document.createElement("div"); item.className = "booking-item";
+        const isSeated = b.status === "seated" || b.seats.some(s => aiDetectedSeats[s]);
         item.innerHTML = `
           <div class="booking-top">
             <strong style="font-size:14px;">第 ${index + 1} 組｜${b.applicant}（${formatSeats(b.seats)}）</strong>
-            <span class="badge ${b.status === "pending" ? "badge-pending" : "badge-approved"}">${b.status === "pending" ? "⏳ 待審批" : "✅ 使用中"}</span>
+            <span class="badge ${isSeated ? "badge-seated" : "badge-reserved"}">${isSeated ? "✅ 已返位用餐中" : "🟠 已預約留位（買飯中）"}</span>
           </div>
         `;
-        if (b.status === "pending") {
-          const info = document.createElement("div"); info.className = "muted"; info.textContent = `申請時間：${b.durationMinutes} 分鐘`;
-          item.appendChild(info);
-          if (isAdmin) {
-            const row = document.createElement("div"); row.className = "action-row";
-            row.innerHTML = `<button class="btn btn-sm btn-green" onclick="approveBooking('${b.id}')">✅ 同意批准放入</button><button class="btn btn-sm btn-red" onclick="askCancelBooking('${b.id}')">❌ 拒絕</button>`;
-            item.appendChild(row);
-          } else {
-            const btn = document.createElement("button"); btn.className = "btn btn-sm btn-orange btn-block"; btn.textContent = "撤回此組申請";
-            btn.onclick = () => askCancelBooking(b.id); item.appendChild(btn);
-          }
+
+        const timerRow = document.createElement("div");
+        timerRow.style.cssText = "display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;";
+        if (b.remainingDiningSec > 0) {
+          timerRow.innerHTML = `<span class="muted">剩餘時間：<strong>${formatTime(b.remainingDiningSec)}</strong></span><button class="btn btn-sm btn-orange" onclick="simulateTimeUp('${b.id}')">模擬時間到</button>`;
         } else {
-          const timerRow = document.createElement("div");
-          timerRow.style.cssText = "display:flex; justify-content:space-between; align-items:center; gap:8px;";
-          if (b.remainingDiningSec > 0) {
-            timerRow.innerHTML = `<span class="muted">已入座：${b.occupiedSeats.length}/${b.seats.length} 人 ｜ 剩餘時間：<strong>${formatTime(b.remainingDiningSec)}</strong></span><button class="btn btn-sm btn-orange" onclick="simulateTimeUp('${b.id}')">模擬時間到</button>`;
-          } else {
-            const remain = Math.max(0, 180 - b.overtimeSec);
-            timerRow.innerHTML = `<span style="font-size:12px; font-weight:700; color:var(--red);">🚨 用餐已超時！${formatTime(remain)} 後自動 Kill Switch 取消</span><button class="btn btn-sm btn-red" onclick="triggerTenSecKill('${b.id}')">10秒超時測試</button>`;
-          }
-          item.appendChild(timerRow);
-          const cancelBtn = document.createElement("button"); cancelBtn.className = "btn btn-sm btn-red btn-block";
-          cancelBtn.textContent = isAdmin ? "🛑 強制取消並釋放" : "🏁 用餐完畢，手動取消";
-          cancelBtn.onclick = () => askCancelBooking(b.id); item.appendChild(cancelBtn);
+          const remain = Math.max(0, 180 - b.overtimeSec);
+          timerRow.innerHTML = `<span style="font-size:12px; font-weight:700; color:var(--red);">🚨 已超時！${formatTime(remain)} 後自動 Kill Switch 取消</span><button class="btn btn-sm btn-red" onclick="triggerTenSecKill('${b.id}')">10秒超時測試</button>`;
         }
+        item.appendChild(timerRow);
+
+        const actionRow = document.createElement("div");
+        actionRow.className = "action-row";
+        if (!isSeated) {
+          const seatedBtn = document.createElement("button");
+          seatedBtn.className = "btn btn-sm btn-green";
+          seatedBtn.textContent = "🍱 已買完飯返位入座";
+          seatedBtn.onclick = () => markBookingSeated(b.id);
+          actionRow.appendChild(seatedBtn);
+        }
+        const cancelBtn = document.createElement("button");
+        cancelBtn.className = "btn btn-sm btn-red";
+        cancelBtn.textContent = isAdmin ? "🛑 強制取消並釋放" : "🏁 用餐完畢，手動取消";
+        cancelBtn.onclick = () => askCancelBooking(b.id);
+        actionRow.appendChild(cancelBtn);
+        item.appendChild(actionRow);
+
         container.appendChild(item);
       });
     }
 
     function renderAll() {
-      const occ = getOccupiedCount(), free = getFreeSeats();
+      const taken = getTakenSeatsCount(), free = getFreeSeatsCount();
       document.getElementById("userView").style.display = isAdminMode ? "none" : "flex";
       document.getElementById("adminView").style.display = isAdminMode ? "flex" : "none";
 
@@ -899,20 +997,20 @@
           for (let i = 0; i < 4; i++) dots[i].classList.toggle("filled", i < pinBuffer.length);
         }
         if (isAdminUnlocked) {
-          document.getElementById("adminOccText").textContent = `已入座 ${occ}/6 人`;
-          document.getElementById("clearAllBtn").style.display = bookings.length > 0 ? "inline-block" : "none";
+          document.getElementById("adminOccText").textContent = `已佔用 ${taken}/6 位`;
+          document.getElementById("clearAllBtn").style.display = (bookings.length > 0 || taken > 0) ? "inline-block" : "none";
           renderTableDiagram("adminTableDiagram", true);
           renderBookingList("adminBookingList", true);
         }
       } else {
-        document.getElementById("multiSummary").textContent = `已登記 ${bookings.length} 組 ｜ 剩餘空位：${free} 個`;
+        document.getElementById("multiSummary").textContent = `已佔用 ${taken}/6 位 ｜ 尚餘空位：${free} 個`;
         const nextBtn = document.getElementById("nextUserBtn");
         nextBtn.disabled = free === 0; nextBtn.textContent = free === 0 ? "全枱已滿" : "➕ 幫下一位同學登記";
 
         const justCard = document.getElementById("justSubmittedCard");
         if (justSubmittedName) {
           justCard.style.display = "block";
-          document.getElementById("justSubmittedText").textContent = `🎉 剛完成登記：${justSubmittedName}`;
+          document.getElementById("justSubmittedText").textContent = `🎉 已鎖定留位：${justSubmittedName}`;
           document.getElementById("justNextBtn").disabled = free === 0;
         } else justCard.style.display = "none";
 
@@ -924,9 +1022,9 @@
         if (pickedSeats.length === 0) { subBtn.disabled = true; subBtn.textContent = "請先喺步驟 2 點選空置座位"; }
         else {
           subBtn.disabled = false;
-          subBtn.textContent = `✅ 確認提交（${document.getElementById("formSelect").value}${document.getElementById("letterSelect").value} ${String(numSelect.value).padStart(2, "0")}號）`;
+          subBtn.textContent = `✅ 確認留位（${document.getElementById("formSelect").value}${document.getElementById("letterSelect").value} ${String(numSelect.value).padStart(2, "0")}號）`;
         }
-        document.getElementById("userListTitle").textContent = `📋 已登記組別清單（共 ${bookings.length} 組）`;
+        document.getElementById("userListTitle").textContent = `📋 已預約／入座組別清單（共 ${bookings.length} 組）`;
         renderBookingList("userBookingList", false);
       }
 
@@ -940,3 +1038,4 @@
   </script>
 </body>
 </html>
+ ，
