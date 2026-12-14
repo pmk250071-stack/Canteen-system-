@@ -3,29 +3,36 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>🍽️ 飯堂六人枱留位系統</title>
+  <title>🍽️ 飯堂六人枱留位系統（Sound + Private Mode）</title>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
   <style>
     :root {
       --bg: #f5f6f8; --card: #ffffff; --text: #1c1c1e; --sub: #8e8e93;
-      --blue: #007aff; --green: #28a745; --orange: #ff9500; --red: #ff3b30; --border: #e5e5ea;
+      --blue: #007aff; --green: #28a745; --orange: #ff9500; --red: #ff3b30; --purple: #5856d6; --border: #e5e5ea;
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", sans-serif; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); display: flex; justify-content: center; }
-    .wrap { width: 100%; max-width: 540px; display: flex; flex-direction: column; gap: 14px; padding-bottom: 36px; }
+    .wrap { width: 100%; max-width: 540px; display: flex; flex-direction: column; gap: 12px; padding-bottom: 36px; }
 
-    /* 極簡頂部 */
-    .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 4px 2px; user-select: none; }
+    /* 頂部與兩大亮點徽章 */
+    .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px; user-select: none; gap: 8px; }
     .top-bar h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.3px; cursor: pointer; }
-    .status-pill { background: #e8f5e9; color: #1b7e3c; font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 999px; }
+    .status-pill { background: #e8f5e9; color: #1b7e3c; font-size: 12px; font-weight: 700; padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
     .status-pill.full { background: #ffebee; color: #c62828; }
 
-    /* 簡短提示條 */
-    .toast { background: #1c1c1e; color: #fff; padding: 12px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; display: none; justify-content: space-between; align-items: center; gap: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.12); }
+    .feature-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+    .feat-badge { flex: 1; min-width: 145px; border: none; border-radius: 12px; padding: 9px 12px; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+    .feat-sound { background: #e8f4ff; color: #0066cc; }
+    .feat-sound.off { background: #ececec; color: #6e6e73; }
+    .feat-private { background: #f0eeff; color: var(--purple); }
+
+    /* 提示橫幅 */
+    .toast { background: #1c1c1e; color: #fff; padding: 12px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; display: none; justify-content: space-between; align-items: center; gap: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.14); }
     .toast.show { display: flex; }
     .toast.warn { background: #d97706; color: #fff; }
-    .toast button { background: rgba(255,255,255,0.2); border: none; color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .toast.danger { background: #dc2626; color: #fff; }
+    .toast button { background: rgba(255,255,255,0.22); border: none; color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
 
     /* 主餐枱卡片 */
     .main-card, .card { background: var(--card); border-radius: 20px; padding: 18px; box-shadow: 0 4px 16px rgba(0,0,0,0.04); display: flex; flex-direction: column; gap: 12px; }
@@ -37,10 +44,10 @@
     .seat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .table-bar { background: #f2f2f7; color: #636366; text-align: center; padding: 11px; border-radius: 12px; font-size: 13px; font-weight: 700; }
 
-    .seat { min-height: 92px; border-radius: 14px; border: 2px solid #e5e5ea; background: #ffffff; color: var(--text); padding: 8px 6px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px; cursor: pointer; transition: transform 0.1s, border-color 0.15s; }
+    .seat { min-height: 94px; border-radius: 14px; border: 2px solid #e5e5ea; background: #ffffff; color: var(--text); padding: 8px 6px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px; cursor: pointer; transition: transform 0.1s, border-color 0.15s; }
     .seat:active { transform: scale(0.96); }
     .seat .s-id { font-size: 15px; font-weight: 800; }
-    .seat .s-tag { font-size: 12px; font-weight: 700; color: var(--blue); background: #eef6ff; padding: 3px 8px; border-radius: 6px; }
+    .seat .s-tag { font-size: 11px; font-weight: 700; color: var(--blue); background: #eef6ff; padding: 3px 8px; border-radius: 6px; }
     .seat .s-meta { font-size: 11px; color: var(--sub); line-height: 1.25; }
 
     .seat.picked { background: #eef6ff; border-color: var(--blue); }
@@ -68,6 +75,7 @@
     .btn-sm { padding: 8px 12px; font-size: 12px; border-radius: 9px; width: auto; }
     .btn-blue { background: var(--blue); color: #fff; }
     .btn-green { background: var(--green); color: #fff; }
+    .btn-purple { background: var(--purple); color: #fff; }
     .btn-orange { background: #fff0db; color: #b45309; }
     .btn-red { background: #ffebee; color: var(--red); }
     .btn-red-solid { background: var(--red); color: #fff; }
@@ -98,7 +106,7 @@
     /* 彈出操作卡片 */
     .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: none; justify-content: center; align-items: flex-end; padding: 14px; z-index: 999; }
     .modal-bg.show { display: flex; }
-    .sheet { background: #fff; border-radius: 22px; padding: 20px; width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 -4px 24px rgba(0,0,0,0.18); animation: slideUp 0.18s ease-out; }
+    .sheet { background: #fff; border-radius: 22px; padding: 20px; width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 -4px 24px rgba(0,0,0,0.18); animation: slideUp 0.18s ease-out; max-height: 90vh; overflow-y: auto; }
     @keyframes slideUp { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
     .sheet-hd { display: flex; justify-content: space-between; align-items: center; }
     .sheet-hd h3 { margin: 0; font-size: 17px; }
@@ -107,13 +115,27 @@
     .picker-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     select { width: 100%; padding: 11px 8px; border-radius: 12px; border: 1px solid var(--border); background: #f9f9fb; font-size: 16px; font-weight: 700; text-align: center; }
 
-    .time-box { background: #f8f9fb; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .time-box, .private-box { background: #f8f9fb; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .private-box { background: #f5f3ff; border: 1px solid #ddd6fe; }
     .time-hd { display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 700; }
     .time-chips { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
     .t-chip { border: 1px solid #d1d5db; background: #fff; color: var(--text); border-radius: 8px; padding: 8px 2px; font-size: 13px; font-weight: 700; cursor: pointer; text-align: center; }
     .t-chip.active { background: var(--blue); color: #fff; border-color: var(--blue); }
 
+    .pin-input-row { display: flex; gap: 8px; align-items: center; }
+    .pin-input { flex: 1; padding: 10px 12px; border-radius: 10px; border: 2px solid #c4b5fd; font-size: 18px; font-weight: 800; letter-spacing: 6px; text-align: center; background: #fff; color: var(--text); }
+    .pin-input:focus { outline: none; border-color: var(--purple); }
+
+    /* 開關 Switch */
+    .switch { position: relative; display: inline-block; width: 46px; height: 26px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; inset: 0; background-color: #ccc; transition: .2s; border-radius: 26px; }
+    .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 3px; bottom: 3px; background-color: white; transition: .2s; border-radius: 50%; }
+    input:checked + .slider { background-color: var(--purple); }
+    input:checked + .slider:before { transform: translateX(20px); }
+
     .info-box { background: #f5f6f8; padding: 12px; border-radius: 12px; font-size: 14px; line-height: 1.55; }
+    .lock-banner { background: #f3e8ff; color: #6b21a8; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; display: flex; flex-direction: column; gap: 8px; }
   </style>
 </head>
 <body>
@@ -122,6 +144,12 @@
     <div class="top-bar">
       <h1 id="secretTitle" title="連按 5 下開啟管理員模式">🍽️ 飯堂六人枱</h1>
       <span class="status-pill" id="freePill">尚餘 6 個空位</span>
+    </div>
+
+    <!-- 兩大亮點即時狀態列 -->
+    <div class="feature-bar">
+      <button class="feat-badge feat-sound" id="soundToggleBadge" onclick="toggleSoundSystem()">🔊 Sound 警報：已開啟</button>
+      <div class="feat-badge feat-private">🔒 Private Mode：防他人取消</div>
     </div>
 
     <!-- 提示橫幅 -->
@@ -177,7 +205,6 @@
 
     <!-- ==================== 隱蔽管理員介面 ==================== -->
     <div id="adminView" style="display:none; flex-direction:column; gap:14px;">
-      <!-- 密碼驗證卡 -->
       <div class="card" id="pinCard" style="text-align:center;">
         <h2 class="card-title" id="pinTitle">🔒 管理員身份驗證</h2>
         <p class="muted" id="pinSubtitle" style="margin:0;">請輸入 4 位數字管理員密碼（預設 1234）</p>
@@ -191,7 +218,6 @@
         </div>
       </div>
 
-      <!-- 解鎖後管理員控制台 -->
       <div id="adminPanel" style="display:none; flex-direction:column; gap:14px;">
         <div class="card" style="flex-direction:row; justify-content:space-between; align-items:center; padding:14px 16px;">
           <span style="font-weight:800; color:var(--green); font-size:14px;">🔓 管理員模式已解鎖</span>
@@ -213,7 +239,7 @@
 
         <div class="card">
           <div class="card-hd">
-            <h2 class="card-title">🛡️ 預約與入座管理清單</h2>
+            <h2 class="card-title">🛡️ 預約與入座管理清單（可繞過 Private Mode 強制解除）</h2>
             <button class="btn btn-sm btn-red-solid" id="adminClearAllBtn" onclick="adminClearAll()" style="display:none;">清空全部</button>
           </div>
           <div id="adminBookingList" style="display:flex; flex-direction:column; gap:10px;"></div>
@@ -230,7 +256,7 @@
     </div>
   </div>
 
-  <!-- 彈窗 1：多選留位 ＋ 自訂用餐時間 -->
+  <!-- 彈窗 1：多選留位 ＋ 自訂時間 ＋ Private Mode 密碼設定 -->
   <div class="modal-bg" id="reserveModal" onclick="if(event.target===this) closeModals()">
     <div class="sheet">
       <div class="sheet-hd">
@@ -248,6 +274,27 @@
           <option value="C">C 班</option><option value="D">D 班</option><option value="E">E 班</option>
         </select>
         <select id="numberSelect"></select>
+      </div>
+
+      <!-- Private Mode 保護設定 -->
+      <div class="private-box">
+        <div class="time-hd">
+          <span style="color:var(--purple);">🔒 Private Mode（防其他人偷取消）</span>
+          <label class="switch">
+            <input type="checkbox" id="privateModeSwitch" checked onchange="togglePrivatePinBox()" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div id="privatePinSetupArea" style="display:flex; flex-direction:column; gap:6px;">
+          <span class="muted" style="color:#5b21b6;">設定 4 位個人解鎖碼（食完離開需輸入此碼先可取消）：</span>
+          <div class="pin-input-row">
+            <input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="pin-input" id="userSetPinInput" value="1111" placeholder="4位數字" />
+            <button type="button" class="btn btn-sm btn-purple" onclick="randomPin()">🎲 隨機</button>
+          </div>
+          <label style="font-size:12px; color:#5b21b6; display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="hideNameSwitch" /> 隱藏班別學號（格仔只顯示「🔒 已私密留位」）
+          </label>
+        </div>
       </div>
 
       <div class="time-box">
@@ -269,7 +316,7 @@
     </div>
   </div>
 
-  <!-- 彈窗 2：管理已留位／有人坐嘅位 -->
+  <!-- 彈窗 2：管理已留位／有人坐嘅位（受 Private Mode 保護） -->
   <div class="modal-bg" id="manageModal" onclick="if(event.target===this) closeModals()">
     <div class="sheet">
       <div class="sheet-hd">
@@ -277,6 +324,17 @@
         <button class="close-x" onclick="closeModals()">✕</button>
       </div>
       <div class="info-box" id="mngModalInfo"></div>
+
+      <!-- Private Mode 解鎖區（當該座位開啟咗 Private Mode 時顯示） -->
+      <div class="lock-banner" id="privateUnlockBox" style="display:none;">
+        <span>🔒 此座位已開啟 Private Mode，其他人無法直接取消！如屬本人離開，請輸入 4 位解鎖碼：</span>
+        <div class="pin-input-row">
+          <input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="pin-input" id="verifyPinInput" placeholder="輸入4位密碼" />
+          <button class="btn btn-sm btn-purple" onclick="unlockPrivateSeat()">🔓 解鎖</button>
+        </div>
+        <span id="verifyPinMsg" style="color:var(--red); font-size:12px;"></span>
+      </div>
+
       <button class="btn btn-green" id="mngSeatedBtn" onclick="markSeatedNow()">🍱 買完飯返嚟坐低啦</button>
       <button class="btn btn-orange" id="mngSingleReleaseBtn" onclick="releaseSingleSeat()" style="display:none;">🪑 只釋放呢 1 個座位</button>
       <button class="btn btn-red" id="mngAllReleaseBtn" onclick="releaseWholeBooking()">🏁 食完離開（釋放座位）</button>
@@ -285,9 +343,9 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "canteen_full_v9";
-    const PIN_KEY = "canteen_full_pin_v9";
-    const HISTORY_KEY = "canteen_full_hist_v9";
+    const STORAGE_KEY = "canteen_sound_priv_v10";
+    const PIN_KEY = "canteen_admin_pin_v10";
+    const HISTORY_KEY = "canteen_hist_v10";
 
     let bookings = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     let historyLogs = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
@@ -297,6 +355,8 @@
     let pickedSeats = [];
     let chosenMinutes = 25;
     let managingSeatIdx = null;
+    let isCurrentModalUnlocked = false;
+    let isSoundEnabled = true;
     let isDrawerOpen = false;
 
     // 管理員狀態
@@ -312,7 +372,7 @@
     }
 
     // ==========================================
-    // 1. 聲音與粵語語音提醒
+    // 1. 亮點一：Sound 聲音與粵語語音防篡改警報
     // ==========================================
     let audioCtx = null;
     function unlockAudioSilently() {
@@ -326,26 +386,53 @@
     }
     document.addEventListener("pointerdown", unlockAudioSilently, { once: true });
 
-    function playChime() {
+    function toggleSoundSystem() {
+      unlockAudioSilently();
+      isSoundEnabled = !isSoundEnabled;
+      const badge = document.getElementById("soundToggleBadge");
+      badge.textContent = isSoundEnabled ? "🔊 Sound 警報：已開啟" : "🔇 Sound 警報：已靜音";
+      badge.classList.toggle("off", !isSoundEnabled);
+      if (isSoundEnabled) {
+        playChime(false);
+        speakText("聲音防誤觸警報已開啟。");
+      }
+    }
+
+    function playChime(isAlarm = false) {
+      if (!isSoundEnabled) return;
       try {
         unlockAudioSilently();
         if (!audioCtx) return;
         const now = audioCtx.currentTime;
-        const osc1 = audioCtx.createOscillator(), g1 = audioCtx.createGain();
-        osc1.type = "sine"; osc1.frequency.setValueAtTime(880, now);
-        g1.gain.setValueAtTime(0.22, now); g1.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-        osc1.connect(g1); g1.connect(audioCtx.destination);
-        osc1.start(now); osc1.stop(now + 0.3);
+        if (isAlarm) {
+          // 防篡改雙重警告音
+          [980, 740, 980].forEach((freq, i) => {
+            const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, now + i * 0.14);
+            g.gain.setValueAtTime(0.3, now + i * 0.14);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.13);
+            osc.connect(g); g.connect(audioCtx.destination);
+            osc.start(now + i * 0.14); osc.stop(now + i * 0.14 + 0.13);
+          });
+        } else {
+          const osc1 = audioCtx.createOscillator(), g1 = audioCtx.createGain();
+          osc1.type = "sine"; osc1.frequency.setValueAtTime(880, now);
+          g1.gain.setValueAtTime(0.22, now); g1.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+          osc1.connect(g1); g1.connect(audioCtx.destination);
+          osc1.start(now); osc1.stop(now + 0.3);
 
-        const osc2 = audioCtx.createOscillator(), g2 = audioCtx.createGain();
-        osc2.type = "sine"; osc2.frequency.setValueAtTime(1174.66, now + 0.14);
-        g2.gain.setValueAtTime(0.25, now + 0.14); g2.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
-        osc2.connect(g2); g2.connect(audioCtx.destination);
-        osc2.start(now + 0.14); osc2.stop(now + 0.55);
+          const osc2 = audioCtx.createOscillator(), g2 = audioCtx.createGain();
+          osc2.type = "sine"; osc2.frequency.setValueAtTime(1174.66, now + 0.14);
+          g2.gain.setValueAtTime(0.25, now + 0.14); g2.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+          osc2.connect(g2); g2.connect(audioCtx.destination);
+          osc2.start(now + 0.14); osc2.stop(now + 0.55);
+        }
       } catch (_) {}
     }
 
     function speakText(text) {
+      if (!isSoundEnabled) return;
       try {
         if (!("speechSynthesis" in window)) return;
         window.speechSynthesis.cancel();
@@ -357,24 +444,61 @@
     }
 
     let toastTimer = null;
-    function showToast(msg, isWarn = false) {
+    function showToast(msg, mode = "normal") {
       const el = document.getElementById("toastBanner");
       document.getElementById("toastText").textContent = msg;
-      el.classList.toggle("warn", isWarn);
+      el.classList.remove("warn", "danger");
+      if (mode === "warn") el.classList.add("warn");
+      if (mode === "danger") el.classList.add("danger");
       el.classList.add("show");
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(() => el.classList.remove("show"), 5000);
     }
     function hideToast() { document.getElementById("toastBanner").classList.remove("show"); }
 
-    function alertUser(msg, speech, isWarn = true) {
-      showToast(msg, isWarn);
-      playChime();
+    function alertUser(msg, speech, mode = "warn", isAlarm = false) {
+      showToast(msg, mode);
+      playChime(isAlarm);
       speakText(speech);
     }
 
     // ==========================================
-    // 2. 隱蔽管理員系統（連按標題 5 下開啟）
+    // 2. 亮點二：Private Mode 私密保護模式
+    // ==========================================
+    function togglePrivatePinBox() {
+      const on = document.getElementById("privateModeSwitch").checked;
+      document.getElementById("privatePinSetupArea").style.display = on ? "flex" : "none";
+    }
+
+    function randomPin() {
+      const r = String(Math.floor(1000 + Math.random() * 9000));
+      document.getElementById("userSetPinInput").value = r;
+    }
+
+    function unlockPrivateSeat() {
+      if (managingSeatIdx === null) return;
+      const b = getBookingForSeat(managingSeatIdx);
+      if (!b) return;
+      const entered = (document.getElementById("verifyPinInput").value || "").trim();
+      if (entered === b.userPin || entered === adminPin) {
+        isCurrentModalUnlocked = true;
+        document.getElementById("verifyPinMsg").textContent = "";
+        showToast("🔓 Private Mode 已解鎖，現在可以釋放座位。", "normal");
+        updateOpenManageModal();
+      } else {
+        document.getElementById("verifyPinMsg").textContent = "❌ 密碼錯誤！已觸發 Sound 警告！";
+        document.getElementById("verifyPinInput").value = "";
+        alertUser(
+          `🚨 警告！有人輸入錯誤密碼企圖取消座位 ${managingSeatIdx + 1}！`,
+          "警告！密碼錯誤，呢個座位已經開啟私密保護，請勿隨便取消！",
+          "danger",
+          true
+        );
+      }
+    }
+
+    // ==========================================
+    // 3. 隱蔽管理員系統（連按標題 5 下開啟）
     // ==========================================
     document.getElementById("secretTitle").addEventListener("click", () => {
       if (isAdminMode) return;
@@ -418,7 +542,7 @@
             localStorage.setItem(PIN_KEY, adminPin);
             pinBuffer = "";
             isChangingPin = false;
-            showToast(`🔑 管理員密碼已更新為 ${adminPin}`, false);
+            showToast(`🔑 管理員密碼已更新為 ${adminPin}`, "normal");
           } else if (pinBuffer === adminPin) {
             isAdminUnlocked = true;
             pinBuffer = "";
@@ -453,7 +577,7 @@
       const label = formatSeats(b.seats);
       bookings = bookings.filter(x => x.id !== id);
       addHistory(`管理員強制取消：${b.applicant}（${label}）`);
-      showToast(`🛑 已強制取消 ${b.applicant} 並釋放 ${label}。`, false);
+      showToast(`🛑 已強制取消 ${b.applicant} 並釋放 ${label}。`, "normal");
       saveAndRender();
     }
 
@@ -462,12 +586,12 @@
       bookings = [];
       pickedSeats = [];
       aiDetectedSeats = [false, false, false, false, false, false];
-      showToast("🧹 管理員已清空全枱所有預約與鏡頭狀態。", false);
+      showToast("🧹 管理員已清空全枱所有預約與鏡頭狀態。", "normal");
       saveAndRender();
     }
 
     // ==========================================
-    // 3. 學生多選留位 ＋ 自訂用餐時間
+    // 4. 多選留位 ＋ 時間設定 ＋ 座位管理
     // ==========================================
     function saveAndRender() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(bookings));
@@ -524,10 +648,22 @@
         renderAll();
       } else {
         managingSeatIdx = idx;
-        if (b && b.status === "reserved" && !aiOn) {
-          alertUser(`⚠️ 座位 ${idx + 1} 已由 ${b.applicant} 留位買飯中！`, `請注意，${idx + 1}號位已經有人留位買飯啦。`, true);
+        isCurrentModalUnlocked = false;
+        document.getElementById("verifyPinInput").value = "";
+        document.getElementById("verifyPinMsg").textContent = "";
+
+        if (b && b.privateMode) {
+          const who = b.hideName ? "已開啟私密保護的同學" : b.applicant;
+          alertUser(
+            `🔒 座位 ${idx + 1} 受 Private Mode 保護（${who}），其他人無法直接取消！`,
+            `請注意，${idx + 1}號位已經有人留位同開啟私密保護，請勿隨便取消。`,
+            "warn",
+            true
+          );
+        } else if (b && b.status === "reserved" && !aiOn) {
+          alertUser(`⚠️ 座位 ${idx + 1} 已由 ${b.applicant} 留位買飯中！`, `請注意，${idx + 1}號位已經有人留位買飯啦。`, "warn", false);
         } else {
-          alertUser(`⚠️ 座位 ${idx + 1} 已經有人坐緊！`, `請注意，${idx + 1}號位已經有人坐啦。`, true);
+          alertUser(`⚠️ 座位 ${idx + 1} 已經有人坐緊！`, `請注意，${idx + 1}號位已經有人坐啦。`, "warn", false);
         }
         updateOpenManageModal();
         document.getElementById("manageModal").classList.add("show");
@@ -551,6 +687,7 @@
       document.getElementById("reserveModal").classList.remove("show");
       document.getElementById("manageModal").classList.remove("show");
       managingSeatIdx = null;
+      isCurrentModalUnlocked = false;
     }
 
     function confirmReserve() {
@@ -559,7 +696,15 @@
         closeModals();
         pickedSeats = [];
         renderAll();
-        alertUser("⚠️ 部分座位啱啱俾人留咗，請重新揀選空位！", "部分座位啱啱俾人留咗，請重新揀選空位。", true);
+        alertUser("⚠️ 部分座位啱啱俾人留咗，請重新揀選空位！", "部分座位啱啱俾人留咗，請重新揀選空位。", "warn", true);
+        return;
+      }
+
+      const isPrivate = document.getElementById("privateModeSwitch").checked;
+      const hideName = document.getElementById("hideNameSwitch").checked;
+      const rawPin = (document.getElementById("userSetPinInput").value || "").replace(/\D/g, "");
+      if (isPrivate && rawPin.length !== 4) {
+        alert("請輸入 4 位數字個人解鎖碼（或關閉 Private Mode）。");
         return;
       }
 
@@ -576,7 +721,10 @@
         applicant,
         status: "reserved",
         remainSec: chosenMinutes * 60,
-        overtimeSec: 0
+        overtimeSec: 0,
+        privateMode: isPrivate,
+        userPin: isPrivate ? rawPin : "",
+        hideName: isPrivate && hideName
       });
 
       const cur = parseInt(numSelect.value, 10);
@@ -584,9 +732,11 @@
       pickedSeats = [];
 
       closeModals();
+      const privNote = isPrivate ? `（🔒 Private Mode 已鎖定，解鎖碼：${rawPin}）` : "";
       alertUser(
-        `✅ 已為 ${applicant} 留好「${seatLabel}」（${chosenMinutes} 分鐘）！`,
-        `已經幫你留好${seatLabel}，用餐時間${chosenMinutes}分鐘，你可以去買飯啦。`,
+        `✅ 已為 ${applicant} 留好「${seatLabel}」${privNote}`,
+        `已經幫你留好${seatLabel}${isPrivate ? "，並開啟私密保護，其他人唔可以取消你個位" : ""}。`,
+        "normal",
         false
       );
       saveAndRender();
@@ -606,6 +756,7 @@
 
       document.getElementById("mngModalTitle").textContent = `座位 ${idx + 1}`;
       const infoBox = document.getElementById("mngModalInfo");
+      const unlockBox = document.getElementById("privateUnlockBox");
       const seatedBtn = document.getElementById("mngSeatedBtn");
       const singleRelBtn = document.getElementById("mngSingleReleaseBtn");
       const allRelBtn = document.getElementById("mngAllReleaseBtn");
@@ -614,24 +765,44 @@
       if (b) {
         const isGroup = b.seats.length > 1;
         const isSeated = b.status === "seated" || aiOn;
+        const locked = b.privateMode && !isCurrentModalUnlocked;
+
         const timeStr = b.remainSec > 0
           ? `剩餘時間：<strong>${formatTime(b.remainSec)}</strong>`
           : `<span style="color:var(--red); font-weight:700;">已超時！${formatTime(Math.max(0, 180 - b.overtimeSec))} 後自動取消</span>`;
 
-        infoBox.innerHTML = `登記同學：<strong>${b.applicant}</strong><br>預留座位：<strong>${formatSeats(b.seats)}</strong>${isGroup ? `（共 ${b.seats.length} 位）` : ""}<br>目前狀態：${isSeated ? "🟢 已返位坐緊" : "🟠 買飯留位中"}<br>${timeStr}`;
+        const displayApplicant = b.hideName && locked ? "🔒 私密保護中（解鎖後顯示）" : b.applicant;
+        const privBadge = b.privateMode
+          ? (locked ? `<span style="color:var(--purple); font-weight:700;">🔒 Private Mode 已鎖定</span>` : `<span style="color:var(--green); font-weight:700;">🔓 已驗證本人解鎖</span>`)
+          : "一般公開模式";
+
+        infoBox.innerHTML = `登記同學：<strong>${displayApplicant}</strong><br>預留座位：<strong>${formatSeats(b.seats)}</strong>${isGroup ? `（共 ${b.seats.length} 位）` : ""}<br>保護狀態：${privBadge}<br>目前狀態：${isSeated ? "🟢 已返位坐緊" : "🟠 買飯留位中"}<br>${timeStr}`;
+
+        unlockBox.style.display = locked ? "flex" : "none";
 
         seatedBtn.style.display = isSeated ? "none" : "block";
         seatedBtn.textContent = isGroup ? "🍱 買完飯返嚟坐低啦（整組入座）" : "🍱 買完飯返嚟坐低啦";
 
+        // 釋放按鈕受 Private Mode 鎖定保護
         singleRelBtn.style.display = isGroup ? "block" : "none";
-        singleRelBtn.textContent = `🪑 只釋放 ${idx + 1}號位（保留其餘座位）`;
+        singleRelBtn.disabled = locked;
+        singleRelBtn.style.opacity = locked ? "0.45" : "1";
+        singleRelBtn.textContent = locked ? `🔒 需解鎖先可釋放 ${idx + 1}號位` : `🪑 只釋放 ${idx + 1}號位（保留其餘座位）`;
 
-        allRelBtn.textContent = isGroup ? `🏁 取消整組留位（釋放全部 ${b.seats.length} 位）` : "🏁 食完離開（釋放此座位）";
+        allRelBtn.disabled = locked;
+        allRelBtn.style.opacity = locked ? "0.45" : "1";
+        allRelBtn.textContent = locked
+          ? "🔒 Private Mode 保護中（請先輸入密碼解鎖）"
+          : (isGroup ? `🏁 取消整組留位（釋放全部 ${b.seats.length} 位）` : "🏁 食完離開（釋放此座位）");
+
         killBtn.style.display = "inline-block";
       } else {
         infoBox.innerHTML = `目前狀態：<strong>🟢 鏡頭偵測到有人坐緊</strong><br><span style="color:var(--sub); font-size:12px;">（未經手機留位直接入座）</span>`;
+        unlockBox.style.display = "none";
         seatedBtn.style.display = "none";
         singleRelBtn.style.display = "none";
+        allRelBtn.disabled = false;
+        allRelBtn.style.opacity = "1";
         allRelBtn.textContent = "🏁 人員已離開（釋放此座位）";
         killBtn.style.display = "none";
       }
@@ -642,7 +813,7 @@
       const b = getBookingForSeat(managingSeatIdx);
       if (b) {
         b.status = "seated";
-        showToast(`🍱 ${b.applicant}（${formatSeats(b.seats)}）已返位用餐！`, false);
+        showToast(`🍱 座位 ${formatSeats(b.seats)} 已標記為返位用餐！`, "normal");
         closeModals();
         saveAndRender();
       }
@@ -653,13 +824,14 @@
       const idx = managingSeatIdx;
       const b = getBookingForSeat(idx);
       if (b) {
+        if (b.privateMode && !isCurrentModalUnlocked) return;
         addHistory(`${b.applicant} 單獨釋放 ${idx + 1}號位`);
         b.seats = b.seats.filter(s => s !== idx);
         if (b.seats.length === 0) bookings = bookings.filter(x => x.id !== b.id);
       }
       aiDetectedSeats[idx] = false;
       closeModals();
-      showToast(`✅ 已單獨釋放座位 ${idx + 1}，其餘座位繼續保留。`, false);
+      showToast(`✅ 已單獨釋放座位 ${idx + 1}，其餘座位繼續保留。`, "normal");
       saveAndRender();
     }
 
@@ -668,16 +840,17 @@
       const idx = managingSeatIdx;
       const b = getBookingForSeat(idx);
       if (b) {
+        if (b.privateMode && !isCurrentModalUnlocked) return;
         b.seats.forEach(s => { aiDetectedSeats[s] = false; });
         const freedLabel = formatSeats(b.seats);
         addHistory(`${b.applicant}（${freedLabel}）食完離開釋放座位`);
         bookings = bookings.filter(x => x.id !== b.id);
         closeModals();
-        showToast(`✅ 已釋放 ${freedLabel} 變回空位。`, false);
+        showToast(`✅ 已釋放 ${freedLabel} 變回空位。`, "normal");
       } else {
         aiDetectedSeats[idx] = false;
         closeModals();
-        showToast(`✅ 座位 ${idx + 1} 已變回空位。`, false);
+        showToast(`✅ 座位 ${idx + 1} 已變回空位。`, "normal");
       }
       saveAndRender();
     }
@@ -689,14 +862,14 @@
         b.remainSec = 0;
         b.overtimeSec = 176;
         closeModals();
-        showToast(`⏱️ 示範模式：${formatSeats(b.seats)} 將於 4 秒後超時自動釋放！`, true);
+        showToast(`⏱️ 示範模式：${formatSeats(b.seats)} 將於 4 秒後超時自動釋放！`, "warn");
         saveAndRender();
       }
     }
 
     function clearCamOnly() {
       aiDetectedSeats = [false, false, false, false, false, false];
-      showToast("🔄 已清除所有鏡頭佔用標記。", false);
+      showToast("🔄 已清除所有鏡頭佔用標記。", "normal");
       saveAndRender();
     }
 
@@ -731,7 +904,7 @@
           return true;
         });
         const label = expiredLabels.join("、");
-        alertUser(`🛑 超時 3 分鐘未取消，系統已自動釋放 ${label}！`, `用餐超時三分鐘，系統已經自動釋放${label}。`, true);
+        alertUser(`🛑 超時 3 分鐘未取消，系統已自動釋放 ${label}！`, `用餐超時三分鐘，系統已經自動釋放${label}。`, "danger", true);
         saveAndRender();
       } else if (changed) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(bookings));
@@ -741,7 +914,7 @@
     }, 1000);
 
     // ==========================================
-    // 4. 畫面統一渲染（學生介面 ＋ 管理員介面）
+    // 5. 畫面統一渲染（學生介面 ＋ 管理員介面）
     // ==========================================
     function buildSeatElement(idx, isAdmin) {
       const b = getBookingForSeat(idx);
@@ -759,11 +932,15 @@
         }
       } else if (aiOn || (b && b.status === "seated")) {
         btn.classList.add("occupied");
-        const meta = b ? `${b.applicant}<br>${formatTime(b.remainSec)}` : "鏡頭偵測";
-        btn.innerHTML = `<span class="s-id">${idx + 1} 號位</span><span class="s-tag">有人坐</span><span class="s-meta">${meta}</span>`;
+        const lockIcon = (b && b.privateMode) ? "🔒 " : "";
+        const nameText = b ? (b.hideName && !isAdmin ? "私密留位" : b.applicant) : "鏡頭偵測";
+        const meta = b ? `${nameText}<br>${formatTime(b.remainSec)}` : "鏡頭偵測";
+        btn.innerHTML = `<span class="s-id">${idx + 1} 號位</span><span class="s-tag">${lockIcon}有人坐</span><span class="s-meta">${meta}</span>`;
       } else {
         btn.classList.add("reserved");
-        btn.innerHTML = `<span class="s-id">${idx + 1} 號位</span><span class="s-tag">買飯留位</span><span class="s-meta">${b.applicant}<br>${formatTime(b.remainSec)}</span>`;
+        const lockIcon = b.privateMode ? "🔒 " : "";
+        const nameText = (b.hideName && !isAdmin) ? "私密留位" : b.applicant;
+        btn.innerHTML = `<span class="s-id">${idx + 1} 號位</span><span class="s-tag">${lockIcon}買飯留位</span><span class="s-meta">${nameText}<br>${formatTime(b.remainSec)}</span>`;
       }
 
       btn.onclick = () => {
@@ -829,12 +1006,13 @@
               const timeInfo = b.remainSec > 0
                 ? `剩餘時間：<strong>${formatTime(b.remainSec)}</strong>`
                 : `<span style="color:var(--red); font-weight:700;">🚨 已超時！${formatTime(Math.max(0, 180 - b.overtimeSec))} 後自動取消</span>`;
+              const privTag = b.privateMode ? ` ｜ 🔒 PIN:${b.userPin}` : "";
 
               const item = document.createElement("div");
               item.className = "admin-item";
               item.innerHTML = `
                 <div class="admin-item-top">
-                  <strong style="font-size:14px;">第 ${idx + 1} 組｜${b.applicant}（${formatSeats(b.seats)}）</strong>
+                  <strong style="font-size:14px;">第 ${idx + 1} 組｜${b.applicant}（${formatSeats(b.seats)}${privTag}）</strong>
                   <span class="badge ${isSeated ? "badge-occ" : "badge-res"}">${isSeated ? "有人坐" : "買飯留位"}</span>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -873,7 +1051,7 @@
     }
 
     // ==========================================
-    // 5. 底部收合抽屜：鏡頭與 AI 認人
+    // 6. 底部收合抽屜：鏡頭與 AI 認人
     // ==========================================
     function toggleDrawer() {
       isDrawerOpen = !isDrawerOpen;
@@ -887,9 +1065,9 @@
       unlockAudioSilently();
       aiDetectedSeats[idx] = !aiDetectedSeats[idx];
       if (aiDetectedSeats[idx]) {
-        alertUser(`🔔 鏡頭偵測：${idx + 1}號位有真人坐低！`, `請注意，${idx + 1}號位已經有人坐啦。`, true);
+        alertUser(`🔔 Sound 鏡頭偵測：${idx + 1}號位有真人坐低！`, `請注意，${idx + 1}號位已經有人坐啦。`, "warn", true);
       } else {
-        showToast(`✅ ${idx + 1}號位人員已離開。`, false);
+        showToast(`✅ ${idx + 1}號位人員已離開。`, "normal");
       }
       saveAndRender();
     }
@@ -934,7 +1112,7 @@
       } catch (_) {
         box.classList.remove("active");
         status.textContent = "❌ 無法開啟";
-        showToast("⚠️ 無法開啟鏡頭，請允許瀏覽器相機權限。", true);
+        showToast("⚠️ 無法開啟鏡頭，請允許瀏覽器相機權限。", "warn");
       }
     }
 
@@ -977,7 +1155,7 @@
           isAiEnabled = false;
           btn.disabled = false;
           btn.textContent = "🤖 AI 自動認人：關";
-          showToast(`⚠️ ${e.message || "AI 載入失敗"}`, true);
+          showToast(`⚠️ ${e.message || "AI 載入失敗"}`, "warn");
         }
       } else {
         isAiEnabled = false;
@@ -1030,7 +1208,7 @@
               if (hitCounts[i] >= 2 && !aiDetectedSeats[i]) {
                 aiDetectedSeats[i] = true;
                 changed = true;
-                alertUser(`🔔 AI 偵測到 ${i + 1}號位有真人坐低！`, `請注意，${i + 1}號位已經有人坐啦。`, true);
+                alertUser(`🔔 Sound AI 偵測到 ${i + 1}號位有真人坐低！`, `請注意，${i + 1}號位已經有人坐啦。`, "warn", true);
               }
             } else {
               hitCounts[i] = 0;
