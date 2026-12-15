@@ -3,9 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>🍽️ 飯堂六人枱留位系統（Sound + Private Mode）</title>
+  <title>🍽️ 飯堂六人枱留位系統</title>
+  <!-- TensorFlow.js 鏡頭人體識別 -->
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <!-- 免註冊即時雲端同步庫 (MQTT over WSS) -->
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <style>
     :root {
       --bg: #f5f6f8; --card: #ffffff; --text: #1c1c1e; --sub: #8e8e93;
@@ -15,11 +18,16 @@
     body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); display: flex; justify-content: center; }
     .wrap { width: 100%; max-width: 540px; display: flex; flex-direction: column; gap: 12px; padding-bottom: 36px; }
 
-    /* 頂部與兩大亮點徽章 */
+    /* 頂部與同步狀態 */
     .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px; user-select: none; gap: 8px; }
     .top-bar h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.3px; cursor: pointer; }
     .status-pill { background: #e8f5e9; color: #1b7e3c; font-size: 12px; font-weight: 700; padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
     .status-pill.full { background: #ffebee; color: #c62828; }
+
+    .sync-bar { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 8px 12px; border-radius: 12px; font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,0.03); gap: 8px; }
+    .sync-online { color: #15803d; }
+    .sync-connecting { color: #b45309; }
+    .sync-offline { color: #dc2626; }
 
     .feature-bar { display: flex; gap: 8px; flex-wrap: wrap; }
     .feat-badge { flex: 1; min-width: 145px; border: none; border-radius: 12px; padding: 9px 12px; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
@@ -123,10 +131,10 @@
     .t-chip.active { background: var(--blue); color: #fff; border-color: var(--blue); }
 
     .pin-input-row { display: flex; gap: 8px; align-items: center; }
-    .pin-input { flex: 1; padding: 10px 12px; border-radius: 10px; border: 2px solid #c4b5fd; font-size: 18px; font-weight: 800; letter-spacing: 6px; text-align: center; background: #fff; color: var(--text); }
+    .pin-input { flex: 1; padding: 10px 12px; border-radius: 10px; border: 2px solid #c4b5fd; font-size: 16px; font-weight: 800; letter-spacing: 4px; text-align: center; background: #fff; color: var(--text); }
+    .pin-input::placeholder { letter-spacing: 0; font-size: 13px; font-weight: 600; color: #9ca3af; }
     .pin-input:focus { outline: none; border-color: var(--purple); }
 
-    /* 開關 Switch */
     .switch { position: relative; display: inline-block; width: 46px; height: 26px; }
     .switch input { opacity: 0; width: 0; height: 0; }
     .slider { position: absolute; cursor: pointer; inset: 0; background-color: #ccc; transition: .2s; border-radius: 26px; }
@@ -142,8 +150,14 @@
   <div class="wrap">
     <!-- 頂部：連按標題 5 下進入管理員模式 -->
     <div class="top-bar">
-      <h1 id="secretTitle" title="連按 5 下開啟管理員模式">🍽️ 飯堂六人枱</h1>
+      <h1 id="secretTitle">🍽️ 飯堂六人枱</h1>
       <span class="status-pill" id="freePill">尚餘 6 個空位</span>
+    </div>
+
+    <!-- 免註冊多機同步狀態列 -->
+    <div class="sync-bar">
+      <span id="syncStatusText" class="sync-connecting">🟡 正在連接免註冊雲端同步...</span>
+      <span style="color:var(--sub); font-size:11px;">餐枱：T01</span>
     </div>
 
     <!-- 兩大亮點即時狀態列 -->
@@ -159,7 +173,7 @@
     </div>
 
     <!-- ==================== 學生主畫面 ==================== -->
-    <div id="userView" style="display:flex; flex-direction:column; gap:14px;">
+    <div id="userView" style="display:flex; flex-direction:column; gap:12px;">
       <div class="main-card">
         <p class="hint-text">👆 點選 1 個或多個白色空位，再按下方按鈕留位</p>
         <div class="seat-grid" id="topRow"></div>
@@ -207,7 +221,7 @@
     <div id="adminView" style="display:none; flex-direction:column; gap:14px;">
       <div class="card" id="pinCard" style="text-align:center;">
         <h2 class="card-title" id="pinTitle">🔒 管理員身份驗證</h2>
-        <p class="muted" id="pinSubtitle" style="margin:0;">請輸入 4 位數字管理員密碼（預設 1234）</p>
+        <p class="muted" id="pinSubtitle" style="margin:0;">請輸入 4 位數字管理員密碼</p>
         <div class="pin-dots" id="pinDots">
           <div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div>
         </div>
@@ -276,7 +290,6 @@
         <select id="numberSelect"></select>
       </div>
 
-      <!-- Private Mode 保護設定 -->
       <div class="private-box">
         <div class="time-hd">
           <span style="color:var(--purple);">🔒 Private Mode（防其他人偷取消）</span>
@@ -288,7 +301,7 @@
         <div id="privatePinSetupArea" style="display:flex; flex-direction:column; gap:6px;">
           <span class="muted" style="color:#5b21b6;">設定 4 位個人解鎖碼（食完離開需輸入此碼先可取消）：</span>
           <div class="pin-input-row">
-            <input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="pin-input" id="userSetPinInput" value="1111" placeholder="4位數字" />
+            <input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="pin-input" id="userSetPinInput" value="" placeholder="自訂4位碼" />
             <button type="button" class="btn btn-sm btn-purple" onclick="randomPin()">🎲 隨機</button>
           </div>
           <label style="font-size:12px; color:#5b21b6; display:flex; align-items:center; gap:6px; cursor:pointer;">
@@ -325,7 +338,6 @@
       </div>
       <div class="info-box" id="mngModalInfo"></div>
 
-      <!-- Private Mode 解鎖區（當該座位開啟咗 Private Mode 時顯示） -->
       <div class="lock-banner" id="privateUnlockBox" style="display:none;">
         <span>🔒 此座位已開啟 Private Mode，其他人無法直接取消！如屬本人離開，請輸入 4 位解鎖碼：</span>
         <div class="pin-input-row">
@@ -343,15 +355,27 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "canteen_sound_priv_v10";
-    const PIN_KEY = "canteen_admin_pin_v10";
-    const HISTORY_KEY = "canteen_hist_v10";
+    // =========================================================================
+    // 免註冊多機實時同步引擎（MQTT over WSS + Retained Cloud State）
+    // =========================================================================
+    const MQTT_BROKERS = [
+      "wss://broker.emqx.io:8084/mqtt",
+      "wss://broker.hivemq.com:8884/mqtt"
+    ];
+    const MQTT_TOPIC = "hk_canteen_pmk250071_system/table_01/state_v1";
+    const CLIENT_ID = "canteen_" + Math.random().toString(16).slice(2, 10);
 
-    let bookings = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    let historyLogs = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
-    let adminPin = localStorage.getItem(PIN_KEY) || "1234";
+    const LOCAL_BOOKINGS_KEY = "canteen_mqtt_bookings_v13";
+    const LOCAL_PIN_KEY = "canteen_mqtt_pin_v13";
+    const LOCAL_HIST_KEY = "canteen_mqtt_hist_v13";
+    const LOCAL_AI_KEY = "canteen_mqtt_ai_v13";
 
-    let aiDetectedSeats = [false, false, false, false, false, false];
+    let bookings = JSON.parse(localStorage.getItem(LOCAL_BOOKINGS_KEY) || "[]");
+    let historyLogs = JSON.parse(localStorage.getItem(LOCAL_HIST_KEY) || "[]");
+    // 系統預設管理員密碼為 1234（不在畫面上公開提示）
+    let adminPin = localStorage.getItem(LOCAL_PIN_KEY) || "1234";
+    let aiDetectedSeats = JSON.parse(localStorage.getItem(LOCAL_AI_KEY) || "[false,false,false,false,false,false]");
+
     let pickedSeats = [];
     let chosenMinutes = 25;
     let managingSeatIdx = null;
@@ -359,9 +383,110 @@
     let isSoundEnabled = true;
     let isDrawerOpen = false;
 
-    // 管理員狀態
     let isAdminMode = false, isAdminUnlocked = false, isChangingPin = false, pinBuffer = "";
     let tapCount = 0, lastTapTime = 0;
+
+    let mqttClient = null;
+    let brokerIndex = 0;
+    let lastStateVersion = 0;
+
+    function updateSyncBanner(state, text) {
+      const el = document.getElementById("syncStatusText");
+      el.className = state;
+      el.textContent = text;
+    }
+
+    function connectCloudSync() {
+      if (typeof mqtt === "undefined") {
+        updateSyncBanner("sync-offline", "🔴 同步元件載入失敗，目前為單機模式");
+        return;
+      }
+
+      const brokerUrl = MQTT_BROKERS[brokerIndex % MQTT_BROKERS.length];
+      updateSyncBanner("sync-connecting", "🟡 正在連接免註冊雲端同步...");
+
+      if (mqttClient) {
+        try { mqttClient.end(true); } catch (_) {}
+      }
+
+      let connected = false;
+      const client = mqtt.connect(brokerUrl, {
+        clientId: CLIENT_ID,
+        clean: true,
+        connectTimeout: 6000,
+        reconnectPeriod: 4000
+      });
+      mqttClient = client;
+
+      const fallbackTimer = setTimeout(() => {
+        if (!connected && mqttClient === client) {
+          brokerIndex++;
+          connectCloudSync();
+        }
+      }, 6500);
+
+      client.on("connect", () => {
+        connected = true;
+        clearTimeout(fallbackTimer);
+        updateSyncBanner("sync-online", "🟢 雲端實時同步中（免註冊多機互通）");
+        client.subscribe(MQTT_TOPIC, { qos: 1 });
+      });
+
+      client.on("reconnect", () => {
+        updateSyncBanner("sync-connecting", "🟡 網絡波動，正在自動重新連線...");
+      });
+
+      client.on("offline", () => {
+        updateSyncBanner("sync-offline", "🔴 暫時離線，恢復網絡後自動同步");
+      });
+
+      client.on("message", (topic, payload) => {
+        if (topic !== MQTT_TOPIC) return;
+        try {
+          const data = JSON.parse(payload.toString());
+          if (!data || data.sender === CLIENT_ID) return;
+          if (data.v && data.v < lastStateVersion) return;
+          lastStateVersion = data.v || Date.now();
+
+          bookings = Array.isArray(data.bookings) ? data.bookings : [];
+          aiDetectedSeats = Array.isArray(data.aiDetectedSeats) && data.aiDetectedSeats.length === 6
+            ? data.aiDetectedSeats
+            : [false, false, false, false, false, false];
+          if (data.adminPin) adminPin = String(data.adminPin);
+          if (Array.isArray(data.historyLogs)) historyLogs = data.historyLogs;
+
+          persistLocalOnly();
+          renderAll();
+          updateOpenManageModal();
+        } catch (_) {}
+      });
+    }
+
+    function persistLocalOnly() {
+      localStorage.setItem(LOCAL_BOOKINGS_KEY, JSON.stringify(bookings));
+      localStorage.setItem(LOCAL_AI_KEY, JSON.stringify(aiDetectedSeats));
+      localStorage.setItem(LOCAL_PIN_KEY, adminPin);
+      localStorage.setItem(LOCAL_HIST_KEY, JSON.stringify(historyLogs));
+    }
+
+    function syncAndRender() {
+      lastStateVersion = Date.now();
+      persistLocalOnly();
+      renderAll();
+      updateOpenManageModal();
+
+      if (mqttClient && mqttClient.connected) {
+        const packet = JSON.stringify({
+          v: lastStateVersion,
+          sender: CLIENT_ID,
+          bookings,
+          aiDetectedSeats,
+          adminPin,
+          historyLogs
+        });
+        mqttClient.publish(MQTT_TOPIC, packet, { qos: 1, retain: true });
+      }
+    }
 
     const numSelect = document.getElementById("numberSelect");
     for (let i = 1; i <= 35; i++) {
@@ -405,7 +530,6 @@
         if (!audioCtx) return;
         const now = audioCtx.currentTime;
         if (isAlarm) {
-          // 防篡改雙重警告音
           [980, 740, 980].forEach((freq, i) => {
             const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
             osc.type = "triangle";
@@ -471,8 +595,7 @@
     }
 
     function randomPin() {
-      const r = String(Math.floor(1000 + Math.random() * 9000));
-      document.getElementById("userSetPinInput").value = r;
+      document.getElementById("userSetPinInput").value = String(Math.floor(1000 + Math.random() * 9000));
     }
 
     function unlockPrivateSeat() {
@@ -539,15 +662,16 @@
         if (pinBuffer.length === 4) {
           if (isChangingPin) {
             adminPin = pinBuffer;
-            localStorage.setItem(PIN_KEY, adminPin);
             pinBuffer = "";
             isChangingPin = false;
-            showToast(`🔑 管理員密碼已更新為 ${adminPin}`, "normal");
+            showToast(`🔑 管理員密碼已更新為 ${adminPin}（已同步至所有裝置）`, "normal");
+            syncAndRender();
+            return;
           } else if (pinBuffer === adminPin) {
             isAdminUnlocked = true;
             pinBuffer = "";
           } else {
-            document.getElementById("pinError").textContent = "❌ 密碼錯誤（預設 1234）";
+            document.getElementById("pinError").textContent = "❌ 密碼錯誤，請重試";
             pinBuffer = "";
           }
         }
@@ -561,13 +685,12 @@
 
     function addHistory(text) {
       const t = new Date().toTimeString().slice(0, 8);
-      historyLogs.unshift(`[${t}] ${text}`);
-      if (historyLogs.length > 15) historyLogs.pop();
+      historyLogs = [`[${t}] ${text}`, ...historyLogs].slice(0, 15);
     }
 
     function clearHistory() {
       historyLogs = [];
-      saveAndRender();
+      syncAndRender();
     }
 
     function adminCancelBooking(id) {
@@ -578,7 +701,7 @@
       bookings = bookings.filter(x => x.id !== id);
       addHistory(`管理員強制取消：${b.applicant}（${label}）`);
       showToast(`🛑 已強制取消 ${b.applicant} 並釋放 ${label}。`, "normal");
-      saveAndRender();
+      syncAndRender();
     }
 
     function adminClearAll() {
@@ -587,28 +710,29 @@
       pickedSeats = [];
       aiDetectedSeats = [false, false, false, false, false, false];
       showToast("🧹 管理員已清空全枱所有預約與鏡頭狀態。", "normal");
-      saveAndRender();
+      syncAndRender();
     }
 
     // ==========================================
-    // 4. 多選留位 ＋ 時間設定 ＋ 座位管理
+    // 4. 多選留位 ＋ 時間戳記精準倒數
     // ==========================================
-    function saveAndRender() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(bookings));
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(historyLogs));
-      renderAll();
-      updateOpenManageModal();
-    }
-
-    window.addEventListener("storage", (e) => {
-      if (e.key === STORAGE_KEY) {
-        bookings = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-        renderAll();
-      }
-    });
-
     function getBookingForSeat(idx) {
       return bookings.find(b => b.seats.includes(idx));
+    }
+
+    function getRemainSec(b) {
+      if (typeof b.endTime === "number") {
+        return Math.max(0, Math.ceil((b.endTime - Date.now()) / 1000));
+      }
+      return b.remainSec || 0;
+    }
+
+    function getOvertimeSec(b) {
+      if (typeof b.endTime === "number") {
+        if (Date.now() <= b.endTime) return 0;
+        return Math.floor((Date.now() - b.endTime) / 1000);
+      }
+      return b.overtimeSec || 0;
     }
 
     function formatSeats(seats) {
@@ -696,7 +820,7 @@
         closeModals();
         pickedSeats = [];
         renderAll();
-        alertUser("⚠️ 部分座位啱啱俾人留咗，請重新揀選空位！", "部分座位啱啱俾人留咗，請重新揀選空位。", "warn", true);
+        alertUser("⚠️ 部分座位啱啱俾另一部手機留咗，請重新揀選空位！", "部分座位啱啱俾人留咗，請重新揀選空位。", "warn", true);
         return;
       }
 
@@ -704,7 +828,7 @@
       const hideName = document.getElementById("hideNameSwitch").checked;
       const rawPin = (document.getElementById("userSetPinInput").value || "").replace(/\D/g, "");
       if (isPrivate && rawPin.length !== 4) {
-        alert("請輸入 4 位數字個人解鎖碼（或關閉 Private Mode）。");
+        alert("請輸入 4 位數字個人解鎖碼（或按「🎲 隨機」產生）。");
         return;
       }
 
@@ -714,14 +838,14 @@
       const applicant = `${f}${l} ${n}號`;
       const sortedSeats = [...pickedSeats].sort((a, b) => a - b);
       const seatLabel = formatSeats(sortedSeats);
+      const now = Date.now();
 
       bookings.push({
-        id: String(Date.now()) + Math.random().toString(16).slice(2),
+        id: "b_" + now + "_" + Math.random().toString(16).slice(2, 6),
         seats: sortedSeats,
         applicant,
         status: "reserved",
-        remainSec: chosenMinutes * 60,
-        overtimeSec: 0,
+        endTime: now + chosenMinutes * 60 * 1000,
         privateMode: isPrivate,
         userPin: isPrivate ? rawPin : "",
         hideName: isPrivate && hideName
@@ -732,6 +856,8 @@
       pickedSeats = [];
 
       closeModals();
+      syncAndRender();
+
       const privNote = isPrivate ? `（🔒 Private Mode 已鎖定，解鎖碼：${rawPin}）` : "";
       alertUser(
         `✅ 已為 ${applicant} 留好「${seatLabel}」${privNote}`,
@@ -739,7 +865,6 @@
         "normal",
         false
       );
-      saveAndRender();
     }
 
     function updateOpenManageModal() {
@@ -766,10 +891,12 @@
         const isGroup = b.seats.length > 1;
         const isSeated = b.status === "seated" || aiOn;
         const locked = b.privateMode && !isCurrentModalUnlocked;
+        const rem = getRemainSec(b);
+        const ovt = getOvertimeSec(b);
 
-        const timeStr = b.remainSec > 0
-          ? `剩餘時間：<strong>${formatTime(b.remainSec)}</strong>`
-          : `<span style="color:var(--red); font-weight:700;">已超時！${formatTime(Math.max(0, 180 - b.overtimeSec))} 後自動取消</span>`;
+        const timeStr = rem > 0
+          ? `剩餘時間：<strong>${formatTime(rem)}</strong>`
+          : `<span style="color:var(--red); font-weight:700;">已超時！${formatTime(Math.max(0, 180 - ovt))} 後自動取消</span>`;
 
         const displayApplicant = b.hideName && locked ? "🔒 私密保護中（解鎖後顯示）" : b.applicant;
         const privBadge = b.privateMode
@@ -783,7 +910,6 @@
         seatedBtn.style.display = isSeated ? "none" : "block";
         seatedBtn.textContent = isGroup ? "🍱 買完飯返嚟坐低啦（整組入座）" : "🍱 買完飯返嚟坐低啦";
 
-        // 釋放按鈕受 Private Mode 鎖定保護
         singleRelBtn.style.display = isGroup ? "block" : "none";
         singleRelBtn.disabled = locked;
         singleRelBtn.style.opacity = locked ? "0.45" : "1";
@@ -815,7 +941,7 @@
         b.status = "seated";
         showToast(`🍱 座位 ${formatSeats(b.seats)} 已標記為返位用餐！`, "normal");
         closeModals();
-        saveAndRender();
+        syncAndRender();
       }
     }
 
@@ -832,7 +958,7 @@
       aiDetectedSeats[idx] = false;
       closeModals();
       showToast(`✅ 已單獨釋放座位 ${idx + 1}，其餘座位繼續保留。`, "normal");
-      saveAndRender();
+      syncAndRender();
     }
 
     function releaseWholeBooking() {
@@ -852,69 +978,56 @@
         closeModals();
         showToast(`✅ 座位 ${idx + 1} 已變回空位。`, "normal");
       }
-      saveAndRender();
+      syncAndRender();
     }
 
     function demoFastKillSwitch() {
       if (managingSeatIdx === null) return;
       const b = getBookingForSeat(managingSeatIdx);
       if (b) {
-        b.remainSec = 0;
-        b.overtimeSec = 176;
+        b.endTime = Date.now() - 176 * 1000;
         closeModals();
         showToast(`⏱️ 示範模式：${formatSeats(b.seats)} 將於 4 秒後超時自動釋放！`, "warn");
-        saveAndRender();
+        syncAndRender();
       }
     }
 
     function clearCamOnly() {
       aiDetectedSeats = [false, false, false, false, false, false];
       showToast("🔄 已清除所有鏡頭佔用標記。", "normal");
-      saveAndRender();
+      syncAndRender();
     }
 
-    // 每秒倒數 ＋ 超時 3 分鐘自動釋放
+    // 每秒刷新倒數顯示 ＋ 檢查超時 3 分鐘自動釋放
     setInterval(() => {
       if (bookings.length === 0) return;
-      let changed = false;
-      const expiredIds = [];
-      const expiredLabels = [];
+      const expired = bookings.filter(b => getOvertimeSec(b) >= 180);
 
-      bookings.forEach(b => {
-        if (b.remainSec > 0) {
-          b.remainSec -= 1;
-          changed = true;
-        } else {
-          b.overtimeSec += 1;
-          changed = true;
-          if (b.overtimeSec >= 180) {
-            expiredIds.push(b.id);
-            expiredLabels.push(formatSeats(b.seats));
+      if (expired.length > 0) {
+        const labels = [];
+        expired.forEach(b => {
+          const seatStr = formatSeats(b.seats);
+          labels.push(seatStr);
+          b.seats.forEach(s => { aiDetectedSeats[s] = false; });
+          const logMsg = `超時 3 分鐘自動取消：${b.applicant}（${seatStr}）`;
+          if (!historyLogs[0] || !historyLogs[0].includes(logMsg)) {
+            addHistory(logMsg);
           }
-        }
-      });
-
-      if (expiredIds.length > 0) {
-        bookings = bookings.filter(b => {
-          if (expiredIds.includes(b.id)) {
-            b.seats.forEach(s => { aiDetectedSeats[s] = false; });
-            addHistory(`超時 3 分鐘自動取消：${b.applicant}（${formatSeats(b.seats)}）`);
-            return false;
-          }
-          return true;
         });
-        const label = expiredLabels.join("、");
-        alertUser(`🛑 超時 3 分鐘未取消，系統已自動釋放 ${label}！`, `用餐超時三分鐘，系統已經自動釋放${label}。`, "danger", true);
-        saveAndRender();
-      } else if (changed) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(bookings));
+        const expiredIds = expired.map(b => b.id);
+        bookings = bookings.filter(b => !expiredIds.includes(b.id));
+
+        const labelStr = labels.join("、");
+        alertUser(`🛑 超時 3 分鐘未取消，系統已自動釋放 ${labelStr}！`, `用餐超時三分鐘，系統已經自動釋放${labelStr}。`, "danger", true);
+        syncAndRender();
+      } else {
         renderAll();
         updateOpenManageModal();
       }
     }, 1000);
 
     // ==========================================
-    // 5. 畫面統一渲染（學生介面 ＋ 管理員介面）
+    // 5. 畫面統一渲染
     // ==========================================
     function buildSeatElement(idx, isAdmin) {
       const b = getBookingForSeat(idx);
@@ -934,13 +1047,13 @@
         btn.classList.add("occupied");
         const lockIcon = (b && b.privateMode) ? "🔒 " : "";
         const nameText = b ? (b.hideName && !isAdmin ? "私密留位" : b.applicant) : "鏡頭偵測";
-        const meta = b ? `${nameText}<br>${formatTime(b.remainSec)}` : "鏡頭偵測";
+        const meta = b ? `${nameText}<br>${formatTime(getRemainSec(b))}` : "鏡頭偵測";
         btn.innerHTML = `<span class="s-id">${idx + 1} 號位</span><span class="s-tag">${lockIcon}有人坐</span><span class="s-meta">${meta}</span>`;
       } else {
         btn.classList.add("reserved");
         const lockIcon = b.privateMode ? "🔒 " : "";
         const nameText = (b.hideName && !isAdmin) ? "私密留位" : b.applicant;
-        btn.innerHTML = `<span class="s-id">${idx + 1} 號位</span><span class="s-tag">${lockIcon}買飯留位</span><span class="s-meta">${nameText}<br>${formatTime(b.remainSec)}</span>`;
+        btn.innerHTML = `<span class="s-id">${idx + 1} 號位</span><span class="s-tag">${lockIcon}買飯留位</span><span class="s-meta">${nameText}<br>${formatTime(getRemainSec(b))}</span>`;
       }
 
       btn.onclick = () => {
@@ -950,7 +1063,7 @@
           } else {
             aiDetectedSeats[idx] = !aiDetectedSeats[idx];
           }
-          saveAndRender();
+          syncAndRender();
         } else {
           onSeatTap(idx);
         }
@@ -980,7 +1093,7 @@
 
         if (showPin) {
           document.getElementById("pinTitle").textContent = isChangingPin ? "🔑 設定新管理員密碼" : "🔒 管理員身份驗證";
-          document.getElementById("pinSubtitle").textContent = isChangingPin ? "請點選 4 個新數字" : "請輸入 4 位數字管理員密碼（預設 1234）";
+          document.getElementById("pinSubtitle").textContent = isChangingPin ? "請點選 4 個新數字" : "請輸入 4 位數字管理員密碼";
           document.getElementById("pinCancelBtn").textContent = isChangingPin ? "取消更改" : "← 返回學生畫面";
           const dots = document.getElementById("pinDots").children;
           for (let i = 0; i < 4; i++) dots[i].classList.toggle("filled", i < pinBuffer.length);
@@ -1003,9 +1116,11 @@
           } else {
             bookings.forEach((b, idx) => {
               const isSeated = b.status === "seated" || b.seats.some(s => aiDetectedSeats[s]);
-              const timeInfo = b.remainSec > 0
-                ? `剩餘時間：<strong>${formatTime(b.remainSec)}</strong>`
-                : `<span style="color:var(--red); font-weight:700;">🚨 已超時！${formatTime(Math.max(0, 180 - b.overtimeSec))} 後自動取消</span>`;
+              const rem = getRemainSec(b);
+              const ovt = getOvertimeSec(b);
+              const timeInfo = rem > 0
+                ? `剩餘時間：<strong>${formatTime(rem)}</strong>`
+                : `<span style="color:var(--red); font-weight:700;">🚨 已超時！${formatTime(Math.max(0, 180 - ovt))} 後自動取消</span>`;
               const privTag = b.privateMode ? ` ｜ 🔒 PIN:${b.userPin}` : "";
 
               const item = document.createElement("div");
@@ -1064,12 +1179,12 @@
     function simulateSingleSeatAI(idx) {
       unlockAudioSilently();
       aiDetectedSeats[idx] = !aiDetectedSeats[idx];
+      syncAndRender();
       if (aiDetectedSeats[idx]) {
         alertUser(`🔔 Sound 鏡頭偵測：${idx + 1}號位有真人坐低！`, `請注意，${idx + 1}號位已經有人坐啦。`, "warn", true);
       } else {
         showToast(`✅ ${idx + 1}號位人員已離開。`, "normal");
       }
-      saveAndRender();
     }
 
     let mediaStream = null, useFrontCam = false, cocoModel = null, aiLoopTimer = null, isAiEnabled = false;
@@ -1218,12 +1333,13 @@
               }
             }
           }
-          if (changed) saveAndRender();
+          if (changed) syncAndRender();
         } catch (_) {}
       }, 800);
     }
 
     renderAll();
+    connectCloudSync();
   </script>
 </body>
 </html>
