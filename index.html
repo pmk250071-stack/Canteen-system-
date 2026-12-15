@@ -12,17 +12,19 @@
   <style>
     :root {
       --bg: #f5f6f8; --card: #ffffff; --text: #1c1c1e; --sub: #8e8e93;
-      --blue: #007aff; --green: #28a745; --orange: #ff9500; --red: #ff3b30; --purple: #5856d6; --border: #e5e5ea;
+      --blue: #007aff; --green: #28a745; --orange: #ff9500; --red: #ff3b30; --purple: #5856d6; --indigo: #4f46e5; --border: #e5e5ea;
     }
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Microsoft JhengHei", sans-serif; -webkit-tap-highlight-color: transparent; }
     body { margin: 0; padding: 16px; background: var(--bg); color: var(--text); display: flex; justify-content: center; }
     .wrap { width: 100%; max-width: 540px; display: flex; flex-direction: column; gap: 12px; padding-bottom: 36px; }
 
     /* 頂部與同步狀態 */
-    .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px; user-select: none; gap: 8px; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 2px; user-select: none; gap: 6px; }
     .top-bar h1 { margin: 0; font-size: 20px; font-weight: 800; letter-spacing: -0.3px; cursor: pointer; }
-    .status-pill { background: #e8f5e9; color: #1b7e3c; font-size: 12px; font-weight: 700; padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
+    .pill-group { display: flex; gap: 6px; align-items: center; }
+    .status-pill { background: #e8f5e9; color: #1b7e3c; font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 999px; white-space: nowrap; }
     .status-pill.full { background: #ffebee; color: #c62828; }
+    .pend-pill { background: #eef2ff; color: var(--indigo); font-size: 12px; font-weight: 700; padding: 6px 10px; border-radius: 999px; white-space: nowrap; display: none; }
 
     .sync-bar { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 8px 12px; border-radius: 12px; font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,0.03); gap: 8px; }
     .sync-online { color: #15803d; }
@@ -62,10 +64,17 @@
     .seat.picked .s-tag { background: var(--blue); color: #fff; }
     .seat.picked .s-meta { color: var(--blue); font-weight: 700; }
 
+    /* 等待管理員批准（暫停倒數） */
+    .seat.pending { background: #f3f4ff; border: 2px dashed var(--indigo); }
+    .seat.pending .s-tag { background: var(--indigo); color: #fff; }
+    .seat.pending .s-meta { color: #3730a3; font-weight: 600; }
+
+    /* 已批准留位（倒數中） */
     .seat.reserved { background: #fff8eb; border-color: #ff9500; }
     .seat.reserved .s-tag { background: #ff9500; color: #fff; }
     .seat.reserved .s-meta { color: #9a5b00; font-weight: 600; }
 
+    /* 已入座 */
     .seat.occupied { background: #eafaf0; border-color: #28a745; }
     .seat.occupied .s-tag { background: #28a745; color: #fff; }
     .seat.occupied .s-meta { color: #1b6e32; font-weight: 600; }
@@ -83,6 +92,7 @@
     .btn-sm { padding: 8px 12px; font-size: 12px; border-radius: 9px; width: auto; }
     .btn-blue { background: var(--blue); color: #fff; }
     .btn-green { background: var(--green); color: #fff; }
+    .btn-indigo { background: var(--indigo); color: #fff; }
     .btn-purple { background: var(--purple); color: #fff; }
     .btn-orange { background: #fff0db; color: #b45309; }
     .btn-red { background: #ffebee; color: var(--red); }
@@ -105,9 +115,11 @@
     .pin-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 270px; margin: 0 auto; width: 100%; }
     .pin-key { padding: 14px; font-size: 18px; font-weight: 700; border: none; border-radius: 12px; background: #eef4ff; color: var(--text); cursor: pointer; }
 
-    .admin-item { background: #f7f8fa; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .admin-item { background: #f7f8fa; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; border: 1px solid #eceef2; }
+    .admin-item.is-pending { background: #f5f6ff; border-color: #c7d2fe; }
     .admin-item-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .badge { padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+    .badge-pend { background: #e0e7ff; color: #3730a3; }
     .badge-res { background: #fff0db; color: #b45309; }
     .badge-occ { background: #dcfce7; color: #15803d; }
 
@@ -151,7 +163,10 @@
     <!-- 頂部：連按標題 5 下進入管理員模式 -->
     <div class="top-bar">
       <h1 id="secretTitle">🍽️ 飯堂六人枱</h1>
-      <span class="status-pill" id="freePill">尚餘 6 個空位</span>
+      <div class="pill-group">
+        <span class="pend-pill" id="pendPill">⏳ 0 待批</span>
+        <span class="status-pill" id="freePill">尚餘 6 個空位</span>
+      </div>
     </div>
 
     <!-- 免註冊多機同步狀態列 -->
@@ -175,13 +190,13 @@
     <!-- ==================== 學生主畫面 ==================== -->
     <div id="userView" style="display:flex; flex-direction:column; gap:12px;">
       <div class="main-card">
-        <p class="hint-text">👆 點選 1 個或多個白色空位，再按下方按鈕留位</p>
+        <p class="hint-text">👆 點選空位提交申請，經管理員批准後正式開始倒數</p>
         <div class="seat-grid" id="topRow"></div>
         <div class="table-bar">餐 枱 中 央</div>
         <div class="seat-grid" id="bottomRow"></div>
 
         <div class="pick-action-bar" id="pickActionBar">
-          <button class="btn btn-blue" id="openReserveBtn" onclick="openReserveModal()">✅ 留位（已選 1 個位）</button>
+          <button class="btn btn-indigo" id="openReserveBtn" onclick="openReserveModal()">📩 提交留位申請（已選 1 個位）</button>
           <button class="btn btn-sm btn-gray" onclick="clearPickedSeats()" style="align-self:center;">取消已選座位</button>
         </div>
       </div>
@@ -243,7 +258,7 @@
 
         <div class="card">
           <div class="card-hd">
-            <h2 class="card-title">🗺️ 餐枱 6 座位實時總覽（點擊切換狀態）</h2>
+            <h2 class="card-title">🗺️ 餐枱 6 座位實時總覽（點擊狀態切換）</h2>
             <span style="font-size:12px; font-weight:700; color:var(--green);" id="adminOccText">已佔用 0/6 位</span>
           </div>
           <div class="seat-grid" id="adminTopRow"></div>
@@ -253,7 +268,7 @@
 
         <div class="card">
           <div class="card-hd">
-            <h2 class="card-title">🛡️ 預約與入座管理清單（可繞過 Private Mode 強制解除）</h2>
+            <h2 class="card-title">🛡️ 留位審批與計時管理清單</h2>
             <button class="btn btn-sm btn-red-solid" id="adminClearAllBtn" onclick="adminClearAll()" style="display:none;">清空全部</button>
           </div>
           <div id="adminBookingList" style="display:flex; flex-direction:column; gap:10px;"></div>
@@ -270,11 +285,11 @@
     </div>
   </div>
 
-  <!-- 彈窗 1：多選留位 ＋ 自訂時間 ＋ Private Mode 密碼設定 -->
+  <!-- 彈窗 1：多選留位申請 ＋ 自訂時間 ＋ Private Mode 密碼設定 -->
   <div class="modal-bg" id="reserveModal" onclick="if(event.target===this) closeModals()">
     <div class="sheet">
       <div class="sheet-hd">
-        <h3 id="resModalTitle">留位：1號位</h3>
+        <h3 id="resModalTitle">申請留位：1號位</h3>
         <button class="close-x" onclick="closeModals()">✕</button>
       </div>
 
@@ -312,7 +327,7 @@
 
       <div class="time-box">
         <div class="time-hd">
-          <span>⏱️ 設定用餐時間</span>
+          <span>⏱️ 申請用餐時間（批准後開始倒數）</span>
           <span style="color:var(--blue); font-size:16px;" id="chosenMinText">25 分鐘</span>
         </div>
         <div class="time-chips">
@@ -325,11 +340,11 @@
         </div>
       </div>
 
-      <button class="btn btn-blue" id="confirmResBtn" onclick="confirmReserve()">✅ 確認留位去買飯（25 分鐘）</button>
+      <button class="btn btn-indigo" id="confirmResBtn" onclick="confirmReserve()">📩 提交留位申請（25 分鐘）</button>
     </div>
   </div>
 
-  <!-- 彈窗 2：管理已留位／有人坐嘅位（受 Private Mode 保護） -->
+  <!-- 彈窗 2：管理已申請／已留位／有人坐嘅位（受 Private Mode 保護） -->
   <div class="modal-bg" id="manageModal" onclick="if(event.target===this) closeModals()">
     <div class="sheet">
       <div class="sheet-hd">
@@ -339,7 +354,7 @@
       <div class="info-box" id="mngModalInfo"></div>
 
       <div class="lock-banner" id="privateUnlockBox" style="display:none;">
-        <span>🔒 此座位已開啟 Private Mode，其他人無法直接取消！如屬本人離開，請輸入 4 位解鎖碼：</span>
+        <span>🔒 此座位已開啟 Private Mode，其他人無法直接取消！如屬本人操作，請輸入 4 位解鎖碼：</span>
         <div class="pin-input-row">
           <input type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" class="pin-input" id="verifyPinInput" placeholder="輸入4位密碼" />
           <button class="btn btn-sm btn-purple" onclick="unlockPrivateSeat()">🔓 解鎖</button>
@@ -362,17 +377,16 @@
       "wss://broker.emqx.io:8084/mqtt",
       "wss://broker.hivemq.com:8884/mqtt"
     ];
-    const MQTT_TOPIC = "hk_canteen_pmk250071_system/table_01/state_v1";
+    const MQTT_TOPIC = "hk_canteen_pmk250071_system/table_01/state_v2";
     const CLIENT_ID = "canteen_" + Math.random().toString(16).slice(2, 10);
 
-    const LOCAL_BOOKINGS_KEY = "canteen_mqtt_bookings_v13";
-    const LOCAL_PIN_KEY = "canteen_mqtt_pin_v13";
-    const LOCAL_HIST_KEY = "canteen_mqtt_hist_v13";
-    const LOCAL_AI_KEY = "canteen_mqtt_ai_v13";
+    const LOCAL_BOOKINGS_KEY = "canteen_mqtt_bookings_v14";
+    const LOCAL_PIN_KEY = "canteen_mqtt_pin_v14";
+    const LOCAL_HIST_KEY = "canteen_mqtt_hist_v14";
+    const LOCAL_AI_KEY = "canteen_mqtt_ai_v14";
 
     let bookings = JSON.parse(localStorage.getItem(LOCAL_BOOKINGS_KEY) || "[]");
     let historyLogs = JSON.parse(localStorage.getItem(LOCAL_HIST_KEY) || "[]");
-    // 系統預設管理員密碼為 1234（不在畫面上公開提示）
     let adminPin = localStorage.getItem(LOCAL_PIN_KEY) || "1234";
     let aiDetectedSeats = JSON.parse(localStorage.getItem(LOCAL_AI_KEY) || "[false,false,false,false,false,false]");
 
@@ -448,7 +462,20 @@
           if (data.v && data.v < lastStateVersion) return;
           lastStateVersion = data.v || Date.now();
 
-          bookings = Array.isArray(data.bookings) ? data.bookings : [];
+          const prevBookings = bookings;
+          const nextBookings = Array.isArray(data.bookings) ? data.bookings : [];
+
+          // 偵測狀態變化並發出即時提醒
+          const newlyApproved = nextBookings.find(nb =>
+            nb.status === "reserved" &&
+            prevBookings.some(pb => pb.id === nb.id && pb.status === "pending")
+          );
+          const newlyPending = nextBookings.find(nb =>
+            nb.status === "pending" &&
+            !prevBookings.some(pb => pb.id === nb.id)
+          );
+
+          bookings = nextBookings;
           aiDetectedSeats = Array.isArray(data.aiDetectedSeats) && data.aiDetectedSeats.length === 6
             ? data.aiDetectedSeats
             : [false, false, false, false, false, false];
@@ -458,6 +485,24 @@
           persistLocalOnly();
           renderAll();
           updateOpenManageModal();
+
+          if (newlyApproved) {
+            const seatStr = formatSeats(newlyApproved.seats);
+            alertUser(
+              `✅ 管理員已批准「${seatStr}」留位，${newlyApproved.durationMin || 25} 分鐘倒數正式開始！`,
+              `管理員已經批准${seatStr}嘅留位申請，計時正式開始。`,
+              "normal",
+              false
+            );
+          } else if (newlyPending && isAdminUnlocked) {
+            const seatStr = formatSeats(newlyPending.seats);
+            alertUser(
+              `📩 收到新申請：${newlyPending.applicant} 申請留「${seatStr}」（${newlyPending.durationMin || 25} 分鐘）`,
+              `收到新嘅留位申請，請管理員審批。`,
+              "warn",
+              false
+            );
+          }
         } catch (_) {}
       });
     }
@@ -576,7 +621,7 @@
       if (mode === "danger") el.classList.add("danger");
       el.classList.add("show");
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove("show"), 5000);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 5500);
     }
     function hideToast() { document.getElementById("toastBanner").classList.remove("show"); }
 
@@ -606,7 +651,7 @@
       if (entered === b.userPin || entered === adminPin) {
         isCurrentModalUnlocked = true;
         document.getElementById("verifyPinMsg").textContent = "";
-        showToast("🔓 Private Mode 已解鎖，現在可以釋放座位。", "normal");
+        showToast("🔓 Private Mode 已解鎖，現在可以操作座位。", "normal");
         updateOpenManageModal();
       } else {
         document.getElementById("verifyPinMsg").textContent = "❌ 密碼錯誤！已觸發 Sound 警告！";
@@ -693,6 +738,37 @@
       syncAndRender();
     }
 
+    // 管理員批准申請 -> 正式開始倒數計時！
+    function adminApproveBooking(id) {
+      const b = bookings.find(x => x.id === id);
+      if (!b || b.status !== "pending") return;
+      const mins = b.durationMin || 25;
+      b.status = "reserved";
+      b.endTime = Date.now() + mins * 60 * 1000;
+      const label = formatSeats(b.seats);
+      addHistory(`管理員批准留位：${b.applicant}（${label}，${mins}分鐘）`);
+      alertUser(
+        `✅ 已批准 ${b.applicant}（${label}），${mins} 分鐘倒數正式開始！`,
+        `管理員已經批准${label}嘅留位申請，計時正式開始。`,
+        "normal",
+        false
+      );
+      syncAndRender();
+    }
+
+    // 管理員拒絕待批申請
+    function adminRejectBooking(id) {
+      const b = bookings.find(x => x.id === id);
+      if (!b) return;
+      b.seats.forEach(s => { aiDetectedSeats[s] = false; });
+      const label = formatSeats(b.seats);
+      bookings = bookings.filter(x => x.id !== id);
+      addHistory(`管理員拒絕申請：${b.applicant}（${label}）`);
+      showToast(`❌ 已拒絕 ${b.applicant} 嘅申請並釋放 ${label}。`, "normal");
+      syncAndRender();
+    }
+
+    // 管理員強制取消已批准的座位
     function adminCancelBooking(id) {
       const b = bookings.find(x => x.id === id);
       if (!b) return;
@@ -709,30 +785,30 @@
       bookings = [];
       pickedSeats = [];
       aiDetectedSeats = [false, false, false, false, false, false];
-      showToast("🧹 管理員已清空全枱所有預約與鏡頭狀態。", "normal");
+      showToast("🧹 管理員已清空全枱所有申請與座位狀態。", "normal");
       syncAndRender();
     }
 
     // ==========================================
-    // 4. 多選留位 ＋ 時間戳記精準倒數
+    // 4. 多選留位申請 ＋ 批准後先倒數邏輯
     // ==========================================
     function getBookingForSeat(idx) {
       return bookings.find(b => b.seats.includes(idx));
     }
 
     function getRemainSec(b) {
-      if (typeof b.endTime === "number") {
-        return Math.max(0, Math.ceil((b.endTime - Date.now()) / 1000));
+      // 未批准（pending）時暫停倒數，顯示完整申請分鐘數
+      if (b.status === "pending" || typeof b.endTime !== "number") {
+        return (b.durationMin || 25) * 60;
       }
-      return b.remainSec || 0;
+      return Math.max(0, Math.ceil((b.endTime - Date.now()) / 1000));
     }
 
     function getOvertimeSec(b) {
-      if (typeof b.endTime === "number") {
-        if (Date.now() <= b.endTime) return 0;
-        return Math.floor((Date.now() - b.endTime) / 1000);
-      }
-      return b.overtimeSec || 0;
+      // 未批准（pending）唔會計算超時
+      if (b.status === "pending" || typeof b.endTime !== "number") return 0;
+      if (Date.now() <= b.endTime) return 0;
+      return Math.floor((Date.now() - b.endTime) / 1000);
     }
 
     function formatSeats(seats) {
@@ -754,7 +830,7 @@
 
     function updateDurationUI() {
       document.getElementById("chosenMinText").textContent = `${chosenMinutes} 分鐘`;
-      document.getElementById("confirmResBtn").textContent = `✅ 確認留位去買飯（${chosenMinutes} 分鐘）`;
+      document.getElementById("confirmResBtn").textContent = `📩 提交留位申請（${chosenMinutes} 分鐘）`;
       document.querySelectorAll(".t-chip[data-min]").forEach(btn => {
         btn.classList.toggle("active", parseInt(btn.dataset.min, 10) === chosenMinutes);
       });
@@ -776,7 +852,15 @@
         document.getElementById("verifyPinInput").value = "";
         document.getElementById("verifyPinMsg").textContent = "";
 
-        if (b && b.privateMode) {
+        if (b && b.status === "pending") {
+          const who = b.hideName ? "同學" : b.applicant;
+          alertUser(
+            `⏳ 座位 ${idx + 1} 已由 ${who} 提交申請，正等待管理員批准（尚未倒數）。`,
+            `${idx + 1}號位已經有人提交申請，正等待管理員批准。`,
+            "warn",
+            false
+          );
+        } else if (b && b.privateMode) {
           const who = b.hideName ? "已開啟私密保護的同學" : b.applicant;
           alertUser(
             `🔒 座位 ${idx + 1} 受 Private Mode 保護（${who}），其他人無法直接取消！`,
@@ -802,7 +886,7 @@
     function openReserveModal() {
       if (pickedSeats.length === 0) return;
       const sorted = [...pickedSeats].sort((a, b) => a - b);
-      document.getElementById("resModalTitle").textContent = `留位：${formatSeats(sorted)}（共 ${sorted.length} 位）`;
+      document.getElementById("resModalTitle").textContent = `申請留位：${formatSeats(sorted)}（共 ${sorted.length} 位）`;
       updateDurationUI();
       document.getElementById("reserveModal").classList.add("show");
     }
@@ -820,7 +904,7 @@
         closeModals();
         pickedSeats = [];
         renderAll();
-        alertUser("⚠️ 部分座位啱啱俾另一部手機留咗，請重新揀選空位！", "部分座位啱啱俾人留咗，請重新揀選空位。", "warn", true);
+        alertUser("⚠️ 部分座位啱啱俾另一部手機申請咗，請重新揀選空位！", "部分座位啱啱俾人申請咗，請重新揀選空位。", "warn", true);
         return;
       }
 
@@ -840,12 +924,14 @@
       const seatLabel = formatSeats(sortedSeats);
       const now = Date.now();
 
+      // 建立為 pending 狀態（endTime 為 null，暫停計時，等管理員批准先開始倒數）
       bookings.push({
         id: "b_" + now + "_" + Math.random().toString(16).slice(2, 6),
         seats: sortedSeats,
         applicant,
-        status: "reserved",
-        endTime: now + chosenMinutes * 60 * 1000,
+        durationMin: chosenMinutes,
+        status: "pending",
+        endTime: null,
         privateMode: isPrivate,
         userPin: isPrivate ? rawPin : "",
         hideName: isPrivate && hideName
@@ -858,10 +944,10 @@
       closeModals();
       syncAndRender();
 
-      const privNote = isPrivate ? `（🔒 Private Mode 已鎖定，解鎖碼：${rawPin}）` : "";
+      const privNote = isPrivate ? `（解鎖碼：${rawPin}）` : "";
       alertUser(
-        `✅ 已為 ${applicant} 留好「${seatLabel}」${privNote}`,
-        `已經幫你留好${seatLabel}${isPrivate ? "，並開啟私密保護，其他人唔可以取消你個位" : ""}。`,
+        `📩 已提交 ${applicant}「${seatLabel}」申請${privNote}，正等待管理員批准（批准後先開始倒數 ${chosenMinutes} 分鐘）！`,
+        `已經提交${seatLabel}嘅留位申請，請等管理員批准，批准之後先會開始倒數。`,
         "normal",
         false
       );
@@ -889,25 +975,33 @@
 
       if (b) {
         const isGroup = b.seats.length > 1;
+        const isPending = b.status === "pending";
         const isSeated = b.status === "seated" || aiOn;
         const locked = b.privateMode && !isCurrentModalUnlocked;
         const rem = getRemainSec(b);
         const ovt = getOvertimeSec(b);
 
-        const timeStr = rem > 0
-          ? `剩餘時間：<strong>${formatTime(rem)}</strong>`
-          : `<span style="color:var(--red); font-weight:700;">已超時！${formatTime(Math.max(0, 180 - ovt))} 後自動取消</span>`;
+        let timeStr = "";
+        if (isPending) {
+          timeStr = `<span style="color:var(--indigo); font-weight:700;">⏳ 等待管理員批准（批准後先開始倒數 ${b.durationMin || 25} 分鐘）</span>`;
+        } else if (rem > 0) {
+          timeStr = `剩餘時間：<strong>${formatTime(rem)}</strong>`;
+        } else {
+          timeStr = `<span style="color:var(--red); font-weight:700;">已超時！${formatTime(Math.max(0, 180 - ovt))} 後自動取消</span>`;
+        }
 
         const displayApplicant = b.hideName && locked ? "🔒 私密保護中（解鎖後顯示）" : b.applicant;
         const privBadge = b.privateMode
           ? (locked ? `<span style="color:var(--purple); font-weight:700;">🔒 Private Mode 已鎖定</span>` : `<span style="color:var(--green); font-weight:700;">🔓 已驗證本人解鎖</span>`)
           : "一般公開模式";
+        const statusText = isPending ? "🟣 等待管理員批准中" : (isSeated ? "🟢 已返位坐緊" : "🟠 已批准（買飯留位中）");
 
-        infoBox.innerHTML = `登記同學：<strong>${displayApplicant}</strong><br>預留座位：<strong>${formatSeats(b.seats)}</strong>${isGroup ? `（共 ${b.seats.length} 位）` : ""}<br>保護狀態：${privBadge}<br>目前狀態：${isSeated ? "🟢 已返位坐緊" : "🟠 買飯留位中"}<br>${timeStr}`;
+        infoBox.innerHTML = `登記同學：<strong>${displayApplicant}</strong><br>預留座位：<strong>${formatSeats(b.seats)}</strong>${isGroup ? `（共 ${b.seats.length} 位）` : ""}<br>保護狀態：${privBadge}<br>目前狀態：${statusText}<br>${timeStr}`;
 
         unlockBox.style.display = locked ? "flex" : "none";
 
-        seatedBtn.style.display = isSeated ? "none" : "block";
+        // 未批准之前唔顯示「買完飯返嚟坐低」同「模擬超時」
+        seatedBtn.style.display = (isPending || isSeated) ? "none" : "block";
         seatedBtn.textContent = isGroup ? "🍱 買完飯返嚟坐低啦（整組入座）" : "🍱 買完飯返嚟坐低啦";
 
         singleRelBtn.style.display = isGroup ? "block" : "none";
@@ -917,11 +1011,15 @@
 
         allRelBtn.disabled = locked;
         allRelBtn.style.opacity = locked ? "0.45" : "1";
-        allRelBtn.textContent = locked
-          ? "🔒 Private Mode 保護中（請先輸入密碼解鎖）"
-          : (isGroup ? `🏁 取消整組留位（釋放全部 ${b.seats.length} 位）` : "🏁 食完離開（釋放此座位）");
+        if (locked) {
+          allRelBtn.textContent = "🔒 Private Mode 保護中（請先輸入密碼解鎖）";
+        } else if (isPending) {
+          allRelBtn.textContent = isGroup ? `🗑️ 撤回整組留位申請（釋放全部 ${b.seats.length} 位）` : "🗑️ 撤回留位申請（釋放此座位）";
+        } else {
+          allRelBtn.textContent = isGroup ? `🏁 取消整組留位（釋放全部 ${b.seats.length} 位）` : "🏁 食完離開（釋放此座位）";
+        }
 
-        killBtn.style.display = "inline-block";
+        killBtn.style.display = isPending ? "none" : "inline-block";
       } else {
         infoBox.innerHTML = `目前狀態：<strong>🟢 鏡頭偵測到有人坐緊</strong><br><span style="color:var(--sub); font-size:12px;">（未經手機留位直接入座）</span>`;
         unlockBox.style.display = "none";
@@ -937,7 +1035,7 @@
     function markSeatedNow() {
       if (managingSeatIdx === null) return;
       const b = getBookingForSeat(managingSeatIdx);
-      if (b) {
+      if (b && b.status !== "pending") {
         b.status = "seated";
         showToast(`🍱 座位 ${formatSeats(b.seats)} 已標記為返位用餐！`, "normal");
         closeModals();
@@ -969,7 +1067,8 @@
         if (b.privateMode && !isCurrentModalUnlocked) return;
         b.seats.forEach(s => { aiDetectedSeats[s] = false; });
         const freedLabel = formatSeats(b.seats);
-        addHistory(`${b.applicant}（${freedLabel}）食完離開釋放座位`);
+        const actLabel = b.status === "pending" ? "撤回申請釋放座位" : "食完離開釋放座位";
+        addHistory(`${b.applicant}（${freedLabel}）${actLabel}`);
         bookings = bookings.filter(x => x.id !== b.id);
         closeModals();
         showToast(`✅ 已釋放 ${freedLabel} 變回空位。`, "normal");
@@ -984,7 +1083,7 @@
     function demoFastKillSwitch() {
       if (managingSeatIdx === null) return;
       const b = getBookingForSeat(managingSeatIdx);
-      if (b) {
+      if (b && b.status !== "pending") {
         b.endTime = Date.now() - 176 * 1000;
         closeModals();
         showToast(`⏱️ 示範模式：${formatSeats(b.seats)} 將於 4 秒後超時自動釋放！`, "warn");
@@ -998,10 +1097,10 @@
       syncAndRender();
     }
 
-    // 每秒刷新倒數顯示 ＋ 檢查超時 3 分鐘自動釋放
+    // 每秒刷新倒數顯示 ＋ 只對已批准項目檢查超時 3 分鐘自動釋放
     setInterval(() => {
       if (bookings.length === 0) return;
-      const expired = bookings.filter(b => getOvertimeSec(b) >= 180);
+      const expired = bookings.filter(b => b.status !== "pending" && typeof b.endTime === "number" && getOvertimeSec(b) >= 180);
 
       if (expired.length > 0) {
         const labels = [];
@@ -1043,6 +1142,11 @@
         } else {
           btn.innerHTML = `<span class="s-id">${idx + 1} 號位</span><span class="s-tag">空位</span><span class="s-meta">${isAdmin ? "點擊設有人" : "點擊揀選"}</span>`;
         }
+      } else if (b && b.status === "pending") {
+        btn.classList.add("pending");
+        const lockIcon = b.privateMode ? "🔒 " : "";
+        const nameText = (b.hideName && !isAdmin) ? "私密申請" : b.applicant;
+        btn.innerHTML = `<span class="s-id">${idx + 1} 號位</span><span class="s-tag">${lockIcon}等待批准</span><span class="s-meta">${nameText}<br>待批 (${b.durationMin || 25}分)</span>`;
       } else if (aiOn || (b && b.status === "seated")) {
         btn.classList.add("occupied");
         const lockIcon = (b && b.privateMode) ? "🔒 " : "";
@@ -1058,12 +1162,15 @@
 
       btn.onclick = () => {
         if (isAdmin) {
-          if (b) {
+          if (b && b.status === "pending") {
+            adminApproveBooking(b.id);
+          } else if (b) {
             b.status = (b.status === "reserved") ? "seated" : "reserved";
+            syncAndRender();
           } else {
             aiDetectedSeats[idx] = !aiDetectedSeats[idx];
+            syncAndRender();
           }
-          syncAndRender();
         } else {
           onSeatTap(idx);
         }
@@ -1077,6 +1184,15 @@
       let freeCount = 0;
       for (let i = 0; i < 6; i++) {
         if (!getBookingForSeat(i) && !aiDetectedSeats[i]) freeCount++;
+      }
+
+      const pendingCount = bookings.filter(b => b.status === "pending").length;
+      const pendPill = document.getElementById("pendPill");
+      if (pendingCount > 0) {
+        pendPill.style.display = "inline-block";
+        pendPill.textContent = `⏳ ${pendingCount} 待批`;
+      } else {
+        pendPill.style.display = "none";
       }
 
       const pill = document.getElementById("freePill");
@@ -1109,32 +1225,54 @@
           const clearAllBtn = document.getElementById("adminClearAllBtn");
           clearAllBtn.style.display = (bookings.length > 0 || freeCount < 6) ? "inline-block" : "none";
 
+          // 排序：待批准（pending）排最頂方便管理員第一時間見到
+          const sortedBookings = [...bookings].sort((a, b) => (a.status === "pending" ? -1 : 1) - (b.status === "pending" ? -1 : 1));
+
           const listEl = document.getElementById("adminBookingList");
           listEl.innerHTML = "";
-          if (bookings.length === 0) {
-            listEl.innerHTML = `<p class="muted" style="margin:0;">目前沒有任何預約紀錄。</p>`;
+          if (sortedBookings.length === 0) {
+            listEl.innerHTML = `<p class="muted" style="margin:0;">目前沒有任何留位申請或預約紀錄。</p>`;
           } else {
-            bookings.forEach((b, idx) => {
+            sortedBookings.forEach((b, idx) => {
+              const isPending = b.status === "pending";
               const isSeated = b.status === "seated" || b.seats.some(s => aiDetectedSeats[s]);
               const rem = getRemainSec(b);
               const ovt = getOvertimeSec(b);
-              const timeInfo = rem > 0
-                ? `剩餘時間：<strong>${formatTime(rem)}</strong>`
-                : `<span style="color:var(--red); font-weight:700;">🚨 已超時！${formatTime(Math.max(0, 180 - ovt))} 後自動取消</span>`;
               const privTag = b.privateMode ? ` ｜ 🔒 PIN:${b.userPin}` : "";
 
               const item = document.createElement("div");
-              item.className = "admin-item";
-              item.innerHTML = `
-                <div class="admin-item-top">
-                  <strong style="font-size:14px;">第 ${idx + 1} 組｜${b.applicant}（${formatSeats(b.seats)}${privTag}）</strong>
-                  <span class="badge ${isSeated ? "badge-occ" : "badge-res"}">${isSeated ? "有人坐" : "買飯留位"}</span>
-                </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                  <span class="muted">${timeInfo}</span>
-                  <button class="btn btn-sm btn-red-solid" onclick="adminCancelBooking('${b.id}')">🛑 強制取消並釋放</button>
-                </div>
-              `;
+              item.className = "admin-item" + (isPending ? " is-pending" : "");
+
+              if (isPending) {
+                item.innerHTML = `
+                  <div class="admin-item-top">
+                    <strong style="font-size:14px;">📩 ${b.applicant}（${formatSeats(b.seats)}${privTag}）</strong>
+                    <span class="badge badge-pend">⏳ 等待批准</span>
+                  </div>
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="muted">申請時長：<strong>${b.durationMin || 25} 分鐘</strong>（批准後先開始倒數）</span>
+                    <div style="display:flex; gap:6px;">
+                      <button class="btn btn-sm btn-green" onclick="adminApproveBooking('${b.id}')">✅ 批准並開始計時</button>
+                      <button class="btn btn-sm btn-red-solid" onclick="adminRejectBooking('${b.id}')">❌ 拒絕</button>
+                    </div>
+                  </div>
+                `;
+              } else {
+                const timeInfo = rem > 0
+                  ? `剩餘時間：<strong>${formatTime(rem)}</strong>`
+                  : `<span style="color:var(--red); font-weight:700;">🚨 已超時！${formatTime(Math.max(0, 180 - ovt))} 後自動取消</span>`;
+
+                item.innerHTML = `
+                  <div class="admin-item-top">
+                    <strong style="font-size:14px;">第 ${idx + 1} 組｜${b.applicant}（${formatSeats(b.seats)}${privTag}）</strong>
+                    <span class="badge ${isSeated ? "badge-occ" : "badge-res"}">${isSeated ? "有人坐" : "已批准留位"}</span>
+                  </div>
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="muted">${timeInfo}</span>
+                    <button class="btn btn-sm btn-red-solid" onclick="adminCancelBooking('${b.id}')">🛑 強制取消並釋放</button>
+                  </div>
+                `;
+              }
               listEl.appendChild(item);
             });
           }
@@ -1158,7 +1296,7 @@
         if (pickedSeats.length > 0) {
           bar.classList.add("show");
           document.getElementById("openReserveBtn").textContent =
-            `✅ 幫已選的 ${pickedSeats.length} 個位留位（${formatSeats(pickedSeats)}）`;
+            `📩 提交留位申請（已選 ${pickedSeats.length} 位：${formatSeats(pickedSeats)}）`;
         } else {
           bar.classList.remove("show");
         }
